@@ -129,6 +129,17 @@ Yhdistetään ja rajataan kuvat:
 
 Tässä vaiheessa on jälleen hyvä avata syntynyt `field\Orto.tif` luotavan kartan taustakartaksi.
 
+Väärävärikuvat käsitellään samalla tavalla, mutta omasta hakemistostaan:
+
+```
+> gdalbuildvrt tmp\vaaravari-merged.vrt tmp\vaaravari\M4211E.jp2 tmp\vaaravari\M4211F.jp2
+> gdalwarp -cutline field\rajaus.gpkg -crop_to_cutline -dstalpha -s_srs EPSG:3067 ^
+           -co compress=JPEG tmp\vaaravari-merged.vrt field\Vaaravari.tif
+```
+
+Väärävärikuvan avulla voi tutkia esimerkiksi kasvillisuuskuvioiden rajoja. Väri ei kuitenkaan
+sellaisenaan kerro maaston kulkukelpoisuutta; vertaa sitä ortokuvaan ja laserpohjaan.
+
 ### Kiinteistörajojen valmistelu ja tuonti
 
 Rajataan kiinteistörajat:
@@ -273,6 +284,82 @@ Tämän jälkeen:
 
 ... ja koko kartta edellä kuvattujen mekaanisten vaiheiden jäljiltä:
 [Kaitajarvi](https://github.com/jjojala/mapping/raw/master/images/Kaitajarvi_raw.pdf)
+
+### Kasvillisuuden ja avointen alueiden pohjakuvat
+
+Alkuperäisestä luokitellusta pistepilvestä voi tehdä maastotyötä varten alustavat vihreän
+kasvillisuuden ja avoimien alueiden taustakuvat. Nämä ovat **tutkittavia ehdotuksia**, eivät
+valmiita ISOM-symboleita: esimerkiksi hakkuu, tie, pelto, rakennus tai vesi voi vaatia
+eri tulkinnan. Vertaa kuvia MapAntiin, ortokuvaan, väärävärikuvaan ja maastotietokantaan
+sekä tarkista kohteet maastossa.
+
+Tarvitset sekä **alkuperäiset, kaikkia pisteluokkia sisältävät** LAS/LAZ-tiedostot että edellä
+tuotetun maanpinnan mallin `tmp\dem.tif`. Älä käytä tässä syötteenä pelkkiä luokan 2 pisteitä
+sisältävää `ground.laz`-tiedostoa. Pistepilven ja DEM:n tulee olla EPSG:3067-koordinaatistossa.
+Mallin on katettava kartoitettava alue; sen NoData-alueilla tulosta ei lasketa.
+
+Kopioi tämän repositorion [`utils\vegetation.py`](utils/vegetation.py) projektin `utils`-kansioon.
+Aja seuraavat komennot OSGeo4W Shellissä.
+
+Muunna jo valmisteltu `field\rajaus.gpkg` WGS84-koordinaatiston GeoJSON-tiedostoksi. Luo myös
+tuloshakemisto ja käsittele alkuperäiset pistepilvitiedostot:
+
+```
+> ogr2ogr -f GeoJSON -t_srs EPSG:4326 tmp\boundary.geojson field\rajaus.gpkg rajaus
+> mkdir field\vegetation
+> python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
+    --output field\vegetation tmp\M4211E4.laz tmp\M4211F3.laz
+```
+
+Korvaa tiedostonimet omilla aineistoillasi; tiedostoja voi olla yksi tai useita. Jos olet jo
+yhdistänyt **kaikki** pisteluokat tiedostoon `tmp\merged.laz`, voit käyttää sitä niiden sijasta.
+Älä anna samaa aineistoa kahteen kertaan. Jos LAS-tiedostosta puuttuu koordinaatistotieto,
+komento pysähtyy. Varmista tällöin ensin aineiston koordinaatisto; vain jos se todella on
+EPSG:3067, lisää komentoon `--assume-epsg3067`. Ohjelma ei ylikirjoita olemassa olevia
+tulostiedostoja: käytä uutta tuloshakemistoa seuraaville kokeiluille.
+
+Lopputuloksina syntyvät georeferoidut GeoTIFF-tiedostot:
+
+* `vegetation_green.tif`: kolme alustavaa vihreän voimakkuutta läpinäkyvällä taustalla.
+* `vegetation_open.tif`: keltaiset avoimen alueen ehdokkaat läpinäkyvällä taustalla. Keltainen
+  ei erottele avointa ja puoliavointa eikä tunnista suoraan ISOM:n symbolia.
+* `vegetation_ratio.tif` ja `canopy_ratio.tif`: jatkuvat suhdeluvut raja-arvojen arviointia varten.
+* `vegetation_counts.tif`: pisteiden määrät (kaikki käytetyt, ylärajan alapuolella,
+  juoksukorkeudella, ylärajalla tai ylempänä, maanpinta, rakennus/vesi) ruuduittain.
+
+Lisää kaksi ensimmäistä OOM:ään **taustakuvina**. Läpinäkyvä ruutu ei tarkoita automaattisesti
+avointa tai hyväkulkuista aluetta: se voi olla myös epävarma tai luokittelematon. Jatkuvissa
+suhdelukutiedostoissa epävarma ruutu on NoData.
+
+Oletuksena alue jaetaan 3 × 3 metrin ruutuihin. Pisteen korkeus saadaan vähentämällä sen
+korkeudesta kohdalle osuvan DEM-pikselin korkeus; maanpintaluokan korkeus asetetaan nollaksi.
+Vihreyden suhdeluku on Karttapullauttimen perusperiaatteen mukainen **A/B**: A on 0,8–2,7 m:n
+juoksukorkeudelle osuvien pisteiden määrä ja B kaikkien alle 2,7 m:n pisteiden määrä.
+Yläraja ei kuulu kumpaankaan joukkoon. Mukaan otetaan luokittelemattomat sekä maanpinta- ja
+kasvillisuusluokat (1–5); withheld-pisteet jätetään pois. Ruutu tarvitsee vähintään viisi B-pistettä,
+ja rakennus- tai vesiluokan piste tekee ruudusta epävarman.
+
+Oletusrajat vihreille ovat 0,2, 0,4 ja 0,6. Avoimen alueen ehdokkaassa pitää lisäksi olla
+maanpintapiste, vihreyden suhdeluvun enintään 0,1 ja ylärajalla tai sen yläpuolella olevien
+pisteiden osuuden kaikista käytetyistä pisteistä enintään 0,1. Tämä latvusosuus on vain
+laserpalautteiden **likimääräinen indikaattori**, ei suora latvuspeittoprosentti. Luokittelemattomat
+rakennukset, tiet ja vedet voivat edelleen tulla mukaan.
+
+Nämä raja-arvot ovat kokeilun lähtöarvoja, **eivät kalibroituja ISOM-rajoja**. Tarkista tulokset
+muutamalla tutulla alueella ja säädä esimerkiksi seuraavasti:
+
+```
+> python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
+    --output field\vegetation2 --green-thresholds 0.15 0.35 0.55 ^
+    --open-green-max 0.1 --open-canopy-max 0.15 tmp\merged.laz
+```
+
+Luo `field\vegetation2` ensin. Muut asetukset näkee komennolla
+`python utils\vegetation.py --help`. Toteutus ei vielä sisällä Karttapullauttimen latvuskorkeus-,
+taimikko- tai yksittäispalautepainotuksia; se ei siten pyri tuottamaan samaa kuvaa.
+Pisteet luetaan paloissa, mutta DEM ja ruudukoiden laskurit ovat muistissa. Laajoilla alueilla
+voi tarvita enemmän muistia. Varmista myös, että DEM:n ja rajauksen lähellä on riittävästi
+maapisteitä: huono maastomalli vääristää kasvillisuuden korkeusluokitusta.
 
 ## Entä sitten?
 
