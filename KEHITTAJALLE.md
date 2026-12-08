@@ -38,12 +38,13 @@ WSL-komentoja: vaihda poluissa `\` merkiksi `/` ja rivin lopun `^` merkiksi `\`.
 rajauksen lukeminen ja PDAL-rajaus tehdään Bashissa näin projektikansiossa:
 
 ```bash
-ogrinfo field/rajaus.gpkg rajaus -q -nomd | grep POLYGON > tmp/rajaus.wkt
-IFS= read -r rajaus < tmp/rajaus.wkt
-pdal translate -i tmp/merged_ground.laz -o tmp/ground.laz \
+ogrinfo data/output/rajaus.gpkg rajaus -q -nomd | grep POLYGON > data/tmp/rajaus.wkt
+IFS= read -r rajaus < data/tmp/rajaus.wkt
+pdal translate -i data/tmp/merged_ground.laz -o data/tmp/ground.laz \
     -f crop --filters.crop.polygon="$rajaus"
 ```
 
+Repositorion juuresta testiaineistoilla ajettaessa korvaa `data/` polulla `tests/data/`.
 Esimerkin tiedostonimet on korvattava omilla aineistoilla. Linuxissa myös isot ja pienet
 kirjaimet tiedostonimissä ovat eri merkkejä.
 
