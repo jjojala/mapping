@@ -133,6 +133,17 @@ class VegetationIntegrationTest(unittest.TestCase):
         result = self.run_tool("--assume-epsg3067", las=[path])
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_compound_epsg3067_crs_is_accepted(self):
+        cloud = laspy.read(self.root / "input.laz")
+        header = laspy.LasHeader(point_format=3, version="1.2")
+        header.add_crs(CRS.from_epsg(10774))
+        compound = laspy.LasData(header)
+        compound.points = cloud.points
+        path = self.root / "compound.laz"
+        compound.write(path)
+        result = self.run_tool(las=[path])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

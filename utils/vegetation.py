@@ -10,6 +10,7 @@ from pathlib import Path
 import laspy
 import numpy as np
 import rasterio
+from pyproj import CRS as PyprojCRS
 from rasterio.crs import CRS
 from rasterio.features import geometry_mask
 from rasterio.transform import from_origin, rowcol
@@ -25,6 +26,20 @@ OUTPUTS = (
     "canopy_ratio.tif",
     "vegetation_counts.tif",
 )
+
+
+def horizontal_epsg(crs):
+    """Return the EPSG code of a CRS's horizontal component."""
+    if crs is None:
+        return None
+    if hasattr(crs, "sub_crs_list") and crs.sub_crs_list:
+        projected = [component for component in crs.sub_crs_list
+                     if getattr(component, "is_projected", False)]
+        if projected:
+            return projected[0].to_epsg()
+    if isinstance(crs, PyprojCRS):
+        return crs.to_epsg()
+    return CRS.from_wkt(crs.to_wkt()).to_epsg()
 
 
 def parse_args():
@@ -109,7 +124,7 @@ def accumulate(las_files, dem, transform, inside, lower, upper, assume_crs):
             crs = source.header.parse_crs()
             if crs is None and not assume_crs:
                 raise ValueError(f"{filename}: missing CRS; verify it and use --assume-epsg3067")
-            if crs is not None and CRS.from_wkt(crs.to_wkt()) != CRS_3067:
+            if crs is not None and horizontal_epsg(crs) != 3067:
                 raise ValueError(f"{filename}: expected EPSG:3067, got {crs}")
             for points in source.chunk_iterator(1_000_000):
                 x, y = np.asarray(points.x), np.asarray(points.y)
