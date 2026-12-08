@@ -1,0 +1,18 @@
+# Python caches and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local Python and conda environments
+.venv/
+venv/
+.conda/
+
+# Local test data and generated output
+/tests/data/*
+!/tests/data/source/
+/tests/data/source/*
+!/tests/data/source/README.md

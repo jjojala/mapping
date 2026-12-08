@@ -1,0 +1,63 @@
+# Ohje kehittäjälle
+
+## Kehitysympäristö WSL:ssä
+
+Windowsiin asennettu Miniforge ei ole WSL:n Linux-ympäristö: asenna
+[Miniforgen Linux-versio](https://github.com/conda-forge/miniforge#install) erikseen WSL:ään
+ja ota `conda` käyttöön asennusohjeen mukaisesti. Jos Bash ei löydä `conda`-komentoa
+asennuksen jälkeen, ja asensit Miniforgen oletuspaikkaan, aja:
+
+```bash
+source ~/miniforge3/etc/profile.d/conda.sh
+conda init bash
+```
+
+Avaa seuraavaa istuntoa varten uusi WSL-konsoli. Kloonaa repositorio tai siirry olemassa
+olevaan klooniin, ja suorita sen juurihakemistossa:
+
+```bash
+conda env create -f environment.yml
+conda activate mapping
+gdalinfo --version
+gdalinfo --formats | grep JP2OpenJPEG
+pdal --version
+python -c "import osgeo, laspy, lazrs, numpy, rasterio, pyproj"
+python -m unittest discover -s tests
+```
+
+Aktivoi ympäristö jokaisessa uudessa WSL-istunnossa. Jos `environment.yml` muuttuu,
+päivitä ympäristö repositorion juurihakemistossa komennolla
+`conda env update -f environment.yml`. Windows- ja WSL-ympäristöt luodaan samasta
+määrittelystä, mutta ne asennetaan ja päivitetään erikseen. Avaa tarvittaessa Windowsissa
+käsiteltävät tulokset OOM:ssä Windowsin kautta.
+
+## Pohja-aineiston valmistelun komennot WSL:ssä
+
+[Pohja-aineiston valmisteluohjeen](README.md) komennot ovat Windowsin `cmd`-syntaksia, eivät suoraan
+WSL-komentoja: vaihda poluissa `\` merkiksi `/` ja rivin lopun `^` merkiksi `\`. Esimerkiksi
+rajauksen lukeminen ja PDAL-rajaus tehdään Bashissa näin projektikansiossa:
+
+```bash
+ogrinfo data/output/rajaus.gpkg rajaus -q -nomd | grep POLYGON > data/tmp/rajaus.wkt
+IFS= read -r rajaus < data/tmp/rajaus.wkt
+pdal translate -i data/tmp/merged_ground.laz -o data/tmp/ground.laz \
+    -f crop --filters.crop.polygon="$rajaus"
+```
+
+Repositorion juuresta testiaineistoilla ajettaessa korvaa `data/` polulla `tests/data/`.
+Esimerkin tiedostonimet on korvattava omilla aineistoilla. Linuxissa myös isot ja pienet
+kirjaimet tiedostonimissä ovat eri merkkejä.
+
+## Testiaineistot
+
+Testien lähdeaineistoja voi sijoittaa kansioon [`tests/data/source`](tests/data/source).
+Odotetut aineistot on lueteltu [aineistoluettelossa](tests/data/source/README.md).
+Luetteloa lukuun ottamatta `tests/data`-kansion sisältö jätetään Gitin ulkopuolelle.
+Testauksessa väliaikaiset tiedostot, joita ei tuoda sellaisinaan OOM:ään, sijoitetaan
+kansioon `tests/data/tmp`. OOM:ään tuotavat tulokset sijoitetaan kansioon `tests/data/output`.
+Poikkeuksena rajaus tallennetaan myös `tests/data/output`-kansioon tulevaa käyttöä varten.
+Molemmat kansiot jätetään Gitin ulkopuolelle ja luodaan tarvittaessa itse tai testissä.
+Älä pakota aineistoja Gitiin tarkistamatta niiden julkaisu- ja käyttöoikeuksia.
+Ohitussäännöt eivät poista Gitin jo seuraamia tiedostoja versiohallinnasta.
+Nykyiset automaattiset kasvillisuustestit käyttävät väliaikaisia tiedostoja eivätkä edellytä
+näitä kansioita.

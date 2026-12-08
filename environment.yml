@@ -1,0 +1,16 @@
+name: mapping
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - gdal
+  - libgdal-jp2openjpeg
+  - pdal
+  - numpy
+  - rasterio
+  - pyproj
+  - laspy>=2.5
+  - lazrs-python
+  - pandas
+  - geopandas
+  - shapely>=2
