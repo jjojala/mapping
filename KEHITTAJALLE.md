@@ -53,8 +53,8 @@ Testien lähdeaineistoja voi sijoittaa kansioon [`tests/data/source`](tests/data
 Odotetut aineistot on lueteltu [aineistoluettelossa](tests/data/source/README.md).
 Luetteloa lukuun ottamatta `tests/data`-kansion sisältö jätetään Gitin ulkopuolelle.
 Testauksessa väliaikaiset tiedostot, joita ei tuoda sellaisinaan OOM:ään, sijoitetaan
-kansioon `tests/tmp`. OOM:ään tuotavat tulokset sijoitetaan kansioon `tests/output`.
-Poikkeuksena rajaus tallennetaan myös `tests/output`-kansioon tulevaa käyttöä varten.
+kansioon `tests/data/tmp`. OOM:ään tuotavat tulokset sijoitetaan kansioon `tests/data/output`.
+Poikkeuksena rajaus tallennetaan myös `tests/data/output`-kansioon tulevaa käyttöä varten.
 Molemmat kansiot jätetään Gitin ulkopuolelle ja luodaan tarvittaessa itse tai testissä.
 Älä pakota aineistoja Gitiin tarkistamatta niiden julkaisu- ja käyttöoikeuksia.
 Ohitussäännöt eivät poista Gitin jo seuraamia tiedostoja versiohallinnasta.

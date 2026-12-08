@@ -32,14 +32,13 @@ def horizontal_epsg(crs):
     """Return the EPSG code of a CRS's horizontal component."""
     if crs is None:
         return None
-    if hasattr(crs, "sub_crs_list") and crs.sub_crs_list:
-        projected = [component for component in crs.sub_crs_list
+    pyproj_crs = PyprojCRS.from_user_input(crs.to_wkt())
+    if pyproj_crs.sub_crs_list:
+        projected = [component for component in pyproj_crs.sub_crs_list
                      if getattr(component, "is_projected", False)]
         if projected:
             return projected[0].to_epsg()
-    if isinstance(crs, PyprojCRS):
-        return crs.to_epsg()
-    return CRS.from_wkt(crs.to_wkt()).to_epsg()
+    return pyproj_crs.to_epsg()
 
 
 def parse_args():
@@ -47,6 +46,7 @@ def parse_args():
     parser.add_argument("--boundary", required=True, help="Polygon GeoJSON in EPSG:4326")
     parser.add_argument("--dem", required=True, help="Ground DEM in EPSG:3067")
     parser.add_argument("--output", required=True, help="Existing output directory")
+    parser.add_argument("--temp", required=True, help="Existing directory for temporary ratio and count rasters")
     parser.add_argument("--cell-size", type=float, default=3.0, help="Grid cell size in metres")
     parser.add_argument("--lower", type=float, default=0.8, help="Running-height lower limit in metres")
     parser.add_argument("--upper", type=float, default=2.7, help="Running-height upper limit in metres")
@@ -194,7 +194,13 @@ def main():
     out = Path(args.output)
     if not out.is_dir():
         raise ValueError("output directory must already exist")
-    existing = [str(out / name) for name in OUTPUTS if (out / name).exists()]
+    temp = Path(args.temp)
+    if not temp.is_dir():
+        raise ValueError("temp directory must already exist")
+    if temp.resolve() == out.resolve():
+        raise ValueError("output and temp directories must be different")
+    outputs = [out / name for name in OUTPUTS[:2]] + [temp / name for name in OUTPUTS[2:]]
+    existing = [str(path) for path in outputs if path.exists()]
     if existing:
         raise ValueError("refusing to overwrite: " + ", ".join(existing))
     paths = [Path(p).resolve() for p in args.las]
@@ -203,7 +209,7 @@ def main():
     geometries = load_boundary(args.boundary)
     transform, inside = make_grid(geometries, args.cell_size)
     with rasterio.open(args.dem) as dem:
-        if dem.crs != CRS_3067:
+        if horizontal_epsg(dem.crs) != 3067:
             raise ValueError("DEM must have CRS EPSG:3067")
         counts = accumulate(paths, dem, transform, inside, args.lower, args.upper, args.assume_epsg3067)
     if not counts[0].any():
@@ -212,14 +218,15 @@ def main():
                                              args.green_thresholds, args.open_canopy_max, args.open_green_max)
     if not np.any(ratio != NODATA):
         raise ValueError("no cells meet the minimum return count")
-    write_raster(out / OUTPUTS[0], np.moveaxis(green, -1, 0), transform)
-    write_raster(out / OUTPUTS[1], np.moveaxis(opened, -1, 0), transform)
-    write_raster(out / OUTPUTS[2], ratio, transform, NODATA)
-    write_raster(out / OUTPUTS[3], canopy, transform, NODATA)
-    write_raster(out / OUTPUTS[4], counts, transform,
+    write_raster(outputs[0], np.moveaxis(green, -1, 0), transform)
+    write_raster(outputs[1], np.moveaxis(opened, -1, 0), transform)
+    write_raster(outputs[2], ratio, transform, NODATA)
+    write_raster(outputs[3], canopy, transform, NODATA)
+    write_raster(outputs[4], counts, transform,
                  descriptions=("all", "below_upper", "running_height", "above_upper", "ground",
                                "building_or_water"))
     print(f"Created vegetation fieldwork layers in {out}")
+    print(f"Created temporary vegetation rasters in {temp}")
 
 
 if __name__ == "__main__":

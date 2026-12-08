@@ -16,5 +16,3 @@ venv/
 !/tests/data/source/
 /tests/data/source/*
 !/tests/data/source/README.md
-/tests/tmp/
-/tests/output/

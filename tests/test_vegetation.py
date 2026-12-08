@@ -24,6 +24,8 @@ class VegetationIntegrationTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.output = self.root / "field"
         self.output.mkdir()
+        self.temp = self.root / "tmp"
+        self.temp.mkdir()
         polygon = {
             "type": "Polygon",
             "coordinates": [[
@@ -62,16 +64,19 @@ class VegetationIntegrationTest(unittest.TestCase):
         cloud.z = [p[3] for p in points]
         cloud.write(self.root / "input.laz")
 
-    def run_tool(self, *extra, las=None):
+    def run_tool(self, *extra, las=None, temp=None, include_temp=True):
+        temp_args = ["--temp", str(temp or self.temp)] if include_temp else []
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--boundary", str(self.root / "boundary.geojson"),
              "--dem", str(self.root / "dem.tif"), "--output", str(self.output),
-             *extra, *(str(path) for path in (las or [self.root / "input.laz"]))],
+             *temp_args, *extra, *(str(path) for path in (las or [self.root / "input.laz"]))],
             capture_output=True, text=True,
         )
 
     def values_at_centres(self, name):
-        with rasterio.open(self.output / name) as src:
+        folder = self.temp if name in ("vegetation_ratio.tif", "canopy_ratio.tif",
+                                       "vegetation_counts.tif") else self.output
+        with rasterio.open(folder / name) as src:
             array = src.read()
             return np.array([array[:, *rowcol(src.transform, x, y)] for x, y in self.centres])
 
@@ -92,7 +97,7 @@ class VegetationIntegrationTest(unittest.TestCase):
             self.assertEqual(src.crs.to_epsg(), 3067)
             self.assertEqual(src.colorinterp, (ColorInterp.red, ColorInterp.green,
                                                 ColorInterp.blue, ColorInterp.alpha))
-        with rasterio.open(self.output / "vegetation_counts.tif") as src:
+        with rasterio.open(self.temp / "vegetation_counts.tif") as src:
             self.assertEqual(src.count, 6)
             self.assertEqual(src.descriptions[5], "building_or_water")
 
@@ -104,6 +109,41 @@ class VegetationIntegrationTest(unittest.TestCase):
         result = self.run_tool()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.output / "vegetation_green.tif").read_bytes(), b"existing")
+
+    def test_temp_rasters_are_written_separately(self):
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({p.name for p in self.output.iterdir()},
+                         {"vegetation_green.tif", "vegetation_open.tif"})
+        self.assertEqual({p.name for p in self.temp.iterdir()},
+                         {"vegetation_ratio.tif", "canopy_ratio.tif", "vegetation_counts.tif"})
+
+    def test_existing_temp_raster_prevents_any_output(self):
+        existing = self.temp / "vegetation_ratio.tif"
+        existing.write_bytes(b"existing")
+        result = self.run_tool()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing to overwrite", result.stderr)
+        self.assertEqual(existing.read_bytes(), b"existing")
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_missing_temp_directory_is_rejected(self):
+        result = self.run_tool(temp=self.root / "missing")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("temp directory must already exist", result.stderr)
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_temp_argument_is_required(self):
+        result = self.run_tool(include_temp=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--temp", result.stderr)
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_output_and_temp_must_be_separate(self):
+        result = self.run_tool(temp=self.output)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("output and temp directories must be different", result.stderr)
+        self.assertEqual(list(self.output.iterdir()), [])
 
     def test_thresholds_do_not_turn_dense_vegetation_into_open_area(self):
         result = self.run_tool("--green-thresholds", "0.7", "0.8", "0.9")
@@ -143,6 +183,19 @@ class VegetationIntegrationTest(unittest.TestCase):
         compound.write(path)
         result = self.run_tool(las=[path])
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_compound_dem_with_epsg3067_horizontal_crs_is_accepted(self):
+        with rasterio.open(self.root / "dem.tif", "r+") as dem:
+            dem.crs = CRS.from_epsg(10774).to_wkt()
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dem_with_other_horizontal_crs_is_rejected(self):
+        with rasterio.open(self.root / "dem.tif", "r+") as dem:
+            dem.crs = "EPSG:3857"
+        result = self.run_tool()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DEM must have CRS EPSG:3067", result.stderr)
 
 
 if __name__ == "__main__":

@@ -168,14 +168,40 @@ sellaisenaan kerro maaston kulkukelpoisuutta; vertaa sitä ortokuvaan ja laserpo
 
 ### Kiinteistörajojen valmistelu ja tuonti
 
-Rajataan kiinteistörajat:
+Tarkista ensin ladatun GeoPackagen tasojen nimet. Korvaa esimerkin tiedostonimi omallasi:
 
 ```
-> ogr2ogr -clipsrc field\rajaus.gpkg field\Kiinteistorajat.gpkg ^
-	tmp\kiinteistorekisterikartta.gpkg KiinteistorajanSijaintitiedot
+> ogrinfo -so tmp\kiinteistorekisterikartta.gpkg
 ```
 
-Lopputuloksena syntyvä `field\Kiinteistorajat.gpkg` voidaan tuoda _taustakarttana_ OMAP-karttaan.
+Jos tiedostossa on yksi haluttu kiinteistörajataso, rajaa se seuraavasti. Korvaa
+`TASON_NIMI` listauksessa näkyvällä nimellä:
+
+```
+> ogr2ogr -f GPKG -clipsrc field\rajaus.gpkg -nln kiinteistorajat ^
+    field\Kiinteistorajat.gpkg tmp\kiinteistorekisterikartta.gpkg TASON_NIMI
+```
+
+Jos rajausalueen kiinteistörajat ovat usealla tasolla, ne voi yhdistää samalla kun
+rajataan. Esimerkiksi aineistossa, jossa ovat tasot `M4211C_kiinteistoraja` ja
+`M4211E_kiinteistoraja` ja alla näkyvät kentät:
+
+```
+> ogr2ogr -f GPKG -clipsrc field\rajaus.gpkg -dialect SQLite ^
+    -sql "SELECT geom, ID, LAJI, LAHDEAINEI, INTERPOLOI FROM M4211C_kiinteistoraja UNION SELECT geom, ID, LAJI, LAHDEAINEI, INTERPOLOI FROM M4211E_kiinteistoraja" ^
+    -nln kiinteistorajat field\Kiinteistorajat.gpkg tmp\kiinteistorekisterikartta.gpkg
+```
+
+Korvaa tasonimet oman aineiston nimillä ja lisää tarvittaessa vastaavia `UNION SELECT`
+-osia. Kenttien ja geometriakentän nimet voi tarkistaa komennolla
+`ogrinfo -so tmp\kiinteistorekisterikartta.gpkg TASON_NIMI`; niiden on vastattava
+toisiaan yhdistettävillä tasoilla. `UNION` poistaa vain kaikilta valituilta kentiltään
+ja geometrialtaan identtiset rivit, ei välttämättä muita päällekkäisiä rajoja. Jos tasot
+ovat eri tiedostoissa, niitä ei voi yhdistää tällä esimerkillä suoraan.
+
+Komennot luovat uuden `field\Kiinteistorajat.gpkg`-tiedoston; käytä seuraavassa ajossa
+uutta tulostiedoston nimeä tai poista edellinen tulos. Lopputulos voidaan tuoda
+_taustakarttana_ OOM-karttaan.
 
 ### OpenStreetMap -kartan valmistelu ja tuonti
 
@@ -197,7 +223,7 @@ mielekästä tuoda OSM-kartta OOM-karttaan sellaisenaan. Tuotuun karttaan sovell
 Rajataan maastotietokanta:
 
 ```
-> ogr2ogr -clipsrc field\rajaus.gpkg tmp\mtk_rajattu.gpkg tmp\maastotietokanta_kaikki.gpkg
+> ogr2ogr -nlt PROMOTE_TO_MULTI -clipsrc field\rajaus.gpkg tmp\mtk_rajattu.gpkg tmp\maastotietokanta_kaikki.gpkg
 ```
 
 Lopputuloksena syntyvä `tmp\mtk_rajattu.gpkg` tuodaan OOM -karttaan. Maastotietokannan symbolit muutetaan OMAP -symboleiksi
@@ -321,19 +347,19 @@ sekä tarkista kohteet maastossa.
 
 Tarvitset sekä **alkuperäiset, kaikkia pisteluokkia sisältävät** LAS/LAZ-tiedostot että edellä
 tuotetun maanpinnan mallin `tmp\dem.tif`. Älä käytä tässä syötteenä pelkkiä luokan 2 pisteitä
-sisältävää `ground.laz`-tiedostoa. Pistepilven ja DEM:n tulee olla EPSG:3067-koordinaatistossa.
+sisältävää `ground.laz`-tiedostoa. Pistepilven ja DEM:n vaakakoordinaatiston tulee olla
+EPSG:3067; myös sen sisältävä yhdistelmäkoordinaatisto hyväksytään.
 Mallin on katettava kartoitettava alue; sen NoData-alueilla tulosta ei lasketa.
 
 Aja seuraavat komennot aktivoidussa Miniforge Promptissa.
 
-Muunna jo valmisteltu `field\rajaus.gpkg` WGS84-koordinaatiston GeoJSON-tiedostoksi. Luo myös
-tuloshakemisto ja käsittele alkuperäiset pistepilvitiedostot:
+Muunna jo valmisteltu `field\rajaus.gpkg` WGS84-koordinaatiston GeoJSON-tiedostoksi.
+Käsittele alkuperäiset pistepilvitiedostot:
 
 ```
 > ogr2ogr -f GeoJSON -t_srs EPSG:4326 tmp\boundary.geojson field\rajaus.gpkg rajaus
-> mkdir field\vegetation
 > python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
-    --output field\vegetation tmp\M4211E4.laz tmp\M4211F3.laz
+    --output field --temp tmp tmp\M4211E4.laz tmp\M4211F3.laz
 ```
 
 Korvaa tiedostonimet omilla aineistoillasi; tiedostoja voi olla yksi tai useita. Jos olet jo
@@ -341,13 +367,16 @@ yhdistänyt **kaikki** pisteluokat tiedostoon `tmp\merged.laz`, voit käyttää 
 Älä anna samaa aineistoa kahteen kertaan. Jos LAS-tiedostosta puuttuu koordinaatistotieto,
 komento pysähtyy. Varmista tällöin ensin aineiston koordinaatisto; vain jos se todella on
 EPSG:3067, lisää komentoon `--assume-epsg3067`. Ohjelma ei ylikirjoita olemassa olevia
-tulostiedostoja: käytä uutta tuloshakemistoa seuraaville kokeiluille.
+tulostiedostoja: käytä uusia tulos- ja välituloshakemistoja seuraaville kokeiluille.
+Molempien hakemistojen on oltava olemassa ja eri hakemistoja. `--temp` on pakollinen.
 
 Lopputuloksina syntyvät georeferoidut GeoTIFF-tiedostot:
 
 * `vegetation_green.tif`: kolme alustavaa vihreän voimakkuutta läpinäkyvällä taustalla.
 * `vegetation_open.tif`: keltaiset avoimen alueen ehdokkaat läpinäkyvällä taustalla. Keltainen
   ei erottele avointa ja puoliavointa eikä tunnista suoraan ISOM:n symbolia.
+Välitulokset hakemistossa `tmp`:
+
 * `vegetation_ratio.tif` ja `canopy_ratio.tif`: jatkuvat suhdeluvut raja-arvojen arviointia varten.
 * `vegetation_counts.tif`: pisteiden määrät (kaikki käytetyt, ylärajan alapuolella,
   juoksukorkeudella, ylärajalla tai ylempänä, maanpinta, rakennus/vesi) ruuduittain.
@@ -374,12 +403,14 @@ Nämä raja-arvot ovat kokeilun lähtöarvoja, **eivät kalibroituja ISOM-rajoja
 muutamalla tutulla alueella ja säädä esimerkiksi seuraavasti:
 
 ```
+> mkdir field\vegetation2
+> mkdir tmp\vegetation2
 > python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
-    --output field\vegetation2 --green-thresholds 0.15 0.35 0.55 ^
+    --output field\vegetation2 --temp tmp\vegetation2 --green-thresholds 0.15 0.35 0.55 ^
     --open-green-max 0.1 --open-canopy-max 0.15 tmp\merged.laz
 ```
 
-Luo `field\vegetation2` ensin. Muut asetukset näkee komennolla
+Muut asetukset näkee komennolla
 `python utils\vegetation.py --help`. Toteutus ei vielä sisällä Karttapullauttimen latvuskorkeus-,
 taimikko- tai yksittäispalautepainotuksia; se ei siten pyri tuottamaan samaa kuvaa.
 Pisteet luetaan paloissa, mutta DEM ja ruudukoiden laskurit ovat muistissa. Laajoilla alueilla

@@ -14,7 +14,7 @@ Ehdotettu kansiorakenne ja sisältö:
 | `orto/` | Rajauksen kattavat MML:n ortokuvat JP2-muodossa. |
 | `vaaravari/` | Rajauksen kattavat MML:n väärävärikuvat JP2-muodossa. |
 | `maastotietokanta/` | Alueen MML:n maastotietokanta GeoPackage-muodossa. |
-| `kiinteistot/` | Alueen MML:n kiinteistörekisterikartta vektorimuotoisena GeoPackagena, jossa on `KiinteistorajanSijaintitiedot`-taso. |
+| `kiinteistot/` | Alueen MML:n kiinteistörajat vektorimuotoisena GeoPackagena yhdellä tai usealla tasolla. |
 | `mapant/` | Alueen georeferoitu MapAntin PNG-vienti sijaintitietoineen, mieluiten koko ZIP. |
 | `osm/` | Alueen OpenStreetMap-vienti `.osm`-muodossa. |
 
@@ -25,8 +25,8 @@ Lähtöaineistot voi tuoda myös alkuperäisinä ZIP-paketteina; ne on purettava
 
 DEM, korkeuskäyrät ja muut testauksen tuotokset luodaan lähtöaineistoista, eikä niitä tarvitse
 tuoda. Väliaikaistiedostot, joita ei tuoda sellaisinaan OOM:ään, sijoitetaan kansioon
-`tests/tmp`; OOM:ään tuotavat tulokset sijoitetaan kansioon `tests/output`. Poikkeuksena
-rajaus tallennetaan myös `tests/output`-kansioon tulevia rajauksia varten. Molemmat kansiot
+`tests/data/tmp`; OOM:ään tuotavat tulokset sijoitetaan kansioon `tests/data/output`. Poikkeuksena
+rajaus tallennetaan myös `tests/data/output`-kansioon tulevia rajauksia varten. Molemmat kansiot
 jätetään Gitin ulkopuolelle ja luodaan tarvittaessa itse tai testissä.
 
 Tämän README:n lisäksi kansion aineistot sivuutetaan Gitissä. Gitin jo
