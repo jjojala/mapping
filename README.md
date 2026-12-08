@@ -70,7 +70,8 @@ Kun ajat esimerkkejä repositorion juuresta testiaineistoilla, korvaa komentojen
 `data\`-alku polulla `tests\data\`; `utils` löytyy tällöin suoraan repositorion juuresta.
 Karttatiedoston voi tallentaa esimerkiksi kansioon `data\output`. Kun valmistelu on
 valmis, voi `data\tmp`-kansion halutessaan poistaa; lähtöaineistot jäävät kansioon
-`data\source`.
+`data\source`. Huomaa kuitenkin, että sen mukana poistuvat myös alla kuvatun
+työnkulkuohjaimen asetukset ja tiedot sen tuottamista tiedostoista.
 
 ### Alueen rajaus
 
@@ -146,6 +147,88 @@ Kopioi ladattu `map.osm` hakemistoon `data\source\osm`.
 ![OSM](images/OSM.png)
 
 ## Aineiston valmistelu
+
+### Automaattinen työnkulku
+
+Vaihtoehtona alla oleville yksittäisille komennoille `utils\workflow.py` tuottaa
+valitut tulokset ja niiden tarvitsemat välitulokset. Se etsii lähtöaineistot
+`data\source`-kansion alikansioista; ZIP-tiedostot on purettava ensin. Aja komennot
+projektikansiossa aktivoidussa Miniforge Promptissa, esimerkiksi:
+
+```bat
+python utils\workflow.py contours vegetation
+python utils\workflow.py mapant orto vaaravari osm maastotietokanta kiinteistot
+```
+
+Käytettävissä olevat targetit ovat:
+
+| Target | Tulos |
+|---|---|
+| `boundary` | Rajaus (`output\rajaus.gpkg`) |
+| `merged`, `ground`, `dem`, `dem_dense` | Pistepilven ja DEM:n välitulokset (`tmp`) |
+| `contours` | Tuotavat korkeuskäyrät |
+| `contours_dense`, `hillshade`, `tri` | Tarkkojen käyrien kuva, rinnevarjostus ja TRI |
+| `vegetation` | Vihreän kasvillisuuden ja avoimien alueiden kuvat sekä välitulokset |
+| `mapant`, `orto`, `vaaravari`, `osm`, `maastotietokanta`, `kiinteistot` | Vastaavat rajatut aineistot |
+
+Esimerkiksi `vegetation` tuottaa tarvittaessa myös rajauksen, maanpisteet ja DEM:n.
+Jo ajantasaiset vaiheet ohitetaan. Työkalu ilmoittaa kunkin vaiheen alkamisen,
+ohituksen ja valmistumisen sekä näyttää komentojen oman tulosteen; pitkän komennon
+aikana se ilmoittaa myös kuluneen ajan. Tarkkaa prosenttia ei ole kaikissa vaiheissa.
+
+Lähtöaineistokansiossa voi olla useita LAS/LAZ-tiedostoja tai saman aineistolajin
+JP2-kuvia; kaikki käytetään. Rajauksia, MapAnt-kuvia, OSM-tiedostoja ja
+maastotietokannan tai kiinteistöjen GeoPackageja pitää kutakin olla yksi.
+Rajauksen Shapefile tarvitsee myös `.shx`, `.dbf` ja `.prj` -tiedostot, ja MapAntin
+PNG vastaavan `.pgw`- tai `.wld`-tiedoston. Kiinteistöjen yksitasoisesta
+GeoPackagesta käytetään sen ainoaa tasoa; monitasoisesta yhdistetään
+`_kiinteistoraja`-päätteiset tasot alla kuvatuin kenttävaatimuksin. Rajauksen
+on sisällettävä yksi polygoni tai multipolygoni. Työkalu
+pysähtyy, jos tarvittava aineisto tai valinta puuttuu.
+
+Asetuksia voi muuttaa komentorivillä. Esimerkiksi:
+
+```bat
+python utils\workflow.py vegetation --green-thresholds 0.15 0.35 0.55 --open-canopy-max 0.15
+python utils\workflow.py contours --dem-resolution 1 --dem-radius 3 --dem-window 1
+```
+
+Muutettu asetus säilyy seuraavissa ajoissa, kunnes se muutetaan uudelleen.
+DEM:n asetukset ovat `--dem-resolution`, `--dem-radius`, `--dem-window` ja
+tarkan DEM:n vastaavat `--dense-resolution`, `--dense-radius`, `--dense-window`.
+Käyräväliä muuttaa `--contour-interval`. Kasvillisuudelle ovat käytettävissä
+`--cell-size`, `--lower`, `--upper`, `--min-returns`, `--green-thresholds`,
+`--open-green-max`, `--open-canopy-max` sekä `--assume-epsg3067` (sen voi
+perua asetuksella `--no-assume-epsg3067`). Oletusarvot vastaavat alla kuvattuja
+käsittelyvaiheita. Kaikki asetukset näkyvät komennolla:
+
+```bat
+python utils\workflow.py --help
+```
+
+Asetukset ja vaiheiden ohjaustiedot ovat kansiossa `data\tmp\.workflow`.
+Lähtötiedostojen muutokset tunnistetaan tiedostonimen, koon ja muutosajan perusteella;
+asetusten muutokset vaikuttavat vain niistä riippuviin vaiheisiin. Tuotosten sisältö
+tarkistetaan ennen uudelleenkäyttöä ja korvaamista, mikä voi viedä aikaa isoilla
+tiedostoilla. Uudet tuotokset valmistellaan ensin väliaikaisesti, ja epäonnistunut
+vaihe ajetaan seuraavalla kerralla uudelleen.
+
+**Työkalu ei korvaa käsin tehtyä eikä käyttäjän muuttamaa tiedostoa.** Jos
+samanniminen tiedosto on jo olemassa, siirrä se itse talteen tai käytä toista
+datakansiota. Jos poistat `data\tmp`-kansion, myös tiedot työkalun aiemmista
+tuotoksista poistuvat: jäljelle jääneitä tuloksia ei enää voi tunnistaa työkalun
+omiksi eikä niitä korvata automaattisesti. Älä aja kahta työnkulkua samassa
+datakansiossa yhtä aikaa. Jos ajo keskeytyy niin, että lukitustiedosto
+`data\tmp\.workflow\lock` jää paikalleen, varmista ettei ajo ole enää käynnissä
+ja poista vain kyseinen tiedosto ennen uutta ajoa.
+
+Testiaineistojen kanssa voi käyttää samaa työkalua repositorion juuresta:
+
+```bat
+python utils\workflow.py --data tests\data vegetation
+```
+
+Alla olevat komennot ovat vaihtoehtoinen tapa suorittaa vaiheet käsin.
 
 ### MapAnt -kartan valmistelu
 
