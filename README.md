@@ -2,29 +2,55 @@
 
 ## Ohjelmat
 
-Kaikki käytetyt ohjelmat ovat ilmaisia. Käyttöympäristönä näissä ohjeissa on Windows, mutta tarvittavat ohjelmat
-toimivat useissa eri ympäristöissä.
+Kaikki käytetyt ohjelmat ovat ilmaisia. Alla oleva ohje käyttää Windowsin
+komentotulkkia. Kehitysympäristön ja WSL:n ohjeet ovat [kehittäjäohjeessa](KEHITTAJALLE.md).
 
-* [OpenOrienteering Mapper](https://www.openorienteering.org/), eli kotoisasti "OOM"
-* [OSGeo4W](https://trac.osgeo.org/osgeo4w/) on Windows -ympäristöön koottu  ilmainen 
-ohjelmistokokonaisuus kartta-aineiston käsittelyyn. OSGeo4W:stä sisältää todella monipuoliset 
-työkalut, mutta tässä ohjeessa tarvitaan ainoastaan paketit `gdal`, `gdal-python`, `pdal` sekä 
-`gdal203dll`, `shell` (ja ohjelmistopäivitysten myöhempään ylläpitoon `setup`) ja lisäksi ne
-automaattisesti asentuvat paketit, joista em. ovat riippuvaisia.
-  
-Lisäksi tarvitset:
-* MML:n MTK --> ISOM2017 -translaatiotaulukon [MTK-ISOM2017.crt](https://github.com/jjojala/mapping/raw/master/MTK-ISOM2017.crt), sekä
-* Korkeuskäyrien luokitteluun tarkoitetun [`contours.py` -komennon](contours.py)
+* Asenna [OpenOrienteering Mapper](https://www.openorienteering.org/) ("OOM").
+* Asenna [Miniforge](https://github.com/conda-forge/miniforge): valitse Windows-asennusohjelma
+  koneesi arkkitehtuurille ja säilytä asennuksessa Start-valikon pikakuvakkeet.
+  OSGeo4W:tä ei tarvita.
+* Lataa tämän repositorion [GitHub-sivulta](https://github.com/jjojala/mapping) **Code → Download ZIP**
+  ja pura ZIP esimerkiksi kansioon `Documents\mapping`. Avaa tarvittaessa puretun kansion
+  alikansio: oikeassa kansiossa ovat `environment.yml` ja `utils`.
+
+Käynnistä Start-valikosta **Miniforge Prompt**. Siirry purettuun kansioon, luo ympäristö
+ja aktivoi se (korvaa polku, jos purit ZIPin muualle):
+
+```bat
+cd /d "%USERPROFILE%\Documents\mapping"
+conda env create -f environment.yml
+conda activate mapping
+gdalinfo --version
+gdalinfo --formats | findstr JP2OpenJPEG
+pdal --version
+python -c "import osgeo, laspy, lazrs, numpy, rasterio, pyproj"
+```
+
+Ympäristön luonti tarvitsee verkkoyhteyden ja tehdään vain kerran. Jos jokin tarkistus
+epäonnistuu, korjaa virhe ennen jatkamista. Uudessa Miniforge Prompt -ikkunassa aktivoi
+ympäristö uudelleen komennolla `conda activate mapping`. Jos `environment.yml` muuttuu,
+päivitä ympäristö puretun paketin kansiossa komennolla `conda env update -f environment.yml`.
+
+Paketin `utils`-kansiossa ovat myös MTK:n translaatiotaulukko
+[`MTK-ISOM2017.crt`](utils/MTK-ISOM2017.crt) ja [`contours.py`](utils/contours.py).
 
 ## Valmistelut
 
-Tehdään kansio projektille haluttuun paikkaan, esim. `Documents\Kaitajarvi` ja sen alle seuraavat kansiot:
+Tehdään kansio projektille haluttuun paikkaan, esim. `Documents\Kaitajarvi` ja sen alle seuraavat kansiot.
+Kopioi myös puretun paketin `utils`-kansio projektikansioon:
 ```
 Documents\
 	+ Kaitajarvi\
 		+ tmp\		-- tänne tuodaan tilapäistiedostot
 		+ field\	-- tänne luodaan karttatiedosto ja tuodaan kaikki kartanteon
 				-- aikana tallennettavat, pysyvät tiedostot
+		+ utils\	-- skriptit ja translaatiotaulukko puretusta paketista
+```
+
+Siirry aktivoidussa Miniforge Promptissa projektikansioon:
+
+```bat
+cd /d "%USERPROFILE%\Documents\Kaitajarvi"
 ```
 
 Kun valmistelu on valmis, voi `tmp` -kansion halutessaan poistaa.
@@ -47,14 +73,14 @@ geojson.net -palvelu käyttää WGS-84, eli EPSG:4326 -koordinaattijärjestelmä
 kaikissa aineistoissaa ETRS-TM35FIN, eli EPSG:3067 -koordinaattijärjestelmää. Jäljempänä oletetaan, että rajaus
 annetaan ETRS-TM35FIN -muodossa, joten rajaus on tarpeen muuttaa ETRS-TM35FIN -muotoon.
 
-Käynnistä OSGeo4W Shell (komentotulkki) esimerkiksi Windows:n *Start* -valikon kautta ja muuta aluerajaus MML:n käyttämään koordinaatistoon
-(alla, ja jatkossa oletus on, että komennot suoritetaan kansiossa `Documents\Kaitajarvi`):
+Muunna aluerajaus MML:n käyttämään koordinaatistoon. Alla ja jatkossa komennot suoritetaan
+aktivoidussa Miniforge Promptissa projektikansiossa `Documents\Kaitajarvi`:
 
 ```
 > ogr2ogr -t_srs EPSG:3067 field\rajaus.gpkg tmp\layers\POLYGON.shp -nln rajaus
 ```
-Älä sulje *OSGeo4W shell*:iä komennon jälkeen (myöhemmin tässä ohjeessa suoritettavat komennot ajetaan
-samasta ikkunasta).
+Myöhemmät komennot voi ajaa samassa ikkunassa. Jos avaat uuden ikkunan, aktivoi `mapping`
+ja siirry uudelleen projektikansioon.
 
 ## Aineistot
 
@@ -175,7 +201,7 @@ Rajataan maastotietokanta:
 ```
 
 Lopputuloksena syntyvä `tmp\mtk_rajattu.gpkg` tuodaan OOM -karttaan. Maastotietokannan symbolit muutetaan OMAP -symboleiksi
-lataamalla `MTK-ISOM2017.crt` -tiedosto. Hyödyttömiä symboleita voi tässä vaiheessa poistaa tai piilottaa.
+lataamalla `utils\MTK-ISOM2017.crt` -tiedosto. Hyödyttömiä symboleita voi tässä vaiheessa poistaa tai piilottaa.
 
 > [!TIP]
 > Käytännössä voi myös käyttää OMAP:n "Etsi ..." -toimintoa ja hakea symbolityyppi kerrallaan kaikki tässä vaiheessa purppuralla
@@ -298,8 +324,7 @@ tuotetun maanpinnan mallin `tmp\dem.tif`. Älä käytä tässä syötteenä pelk
 sisältävää `ground.laz`-tiedostoa. Pistepilven ja DEM:n tulee olla EPSG:3067-koordinaatistossa.
 Mallin on katettava kartoitettava alue; sen NoData-alueilla tulosta ei lasketa.
 
-Kopioi tämän repositorion [`utils\vegetation.py`](utils/vegetation.py) projektin `utils`-kansioon.
-Aja seuraavat komennot OSGeo4W Shellissä.
+Aja seuraavat komennot aktivoidussa Miniforge Promptissa.
 
 Muunna jo valmisteltu `field\rajaus.gpkg` WGS84-koordinaatiston GeoJSON-tiedostoksi. Luo myös
 tuloshakemisto ja käsittele alkuperäiset pistepilvitiedostot:
