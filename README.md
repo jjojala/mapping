@@ -302,13 +302,7 @@ sisältävää `ground.laz`-tiedostoa. Pistepilven ja DEM:n tulee olla EPSG:3067
 Mallin on katettava kartoitettava alue; sen NoData-alueilla tulosta ei lasketa.
 
 Kopioi tämän repositorion [`utils\vegetation.py`](utils/vegetation.py) projektin `utils`-kansioon.
-Luo projektia varten Python-virtuaaliympäristö ja asenna siihen lisäpaketit esimerkiksi
-OSGeo4W Shellissä:
-
-```
-> python -m venv vegetation-venv
-> vegetation-venv\Scripts\python -m pip install "laspy[lazrs]>=2.5" numpy rasterio pyproj
-```
+Aja seuraavat komennot OSGeo4W Shellissä.
 
 Muunna jo valmisteltu `field\rajaus.gpkg` WGS84-koordinaatiston GeoJSON-tiedostoksi. Luo myös
 tuloshakemisto ja käsittele alkuperäiset pistepilvitiedostot:
@@ -316,7 +310,7 @@ tuloshakemisto ja käsittele alkuperäiset pistepilvitiedostot:
 ```
 > ogr2ogr -f GeoJSON -t_srs EPSG:4326 tmp\boundary.geojson field\rajaus.gpkg rajaus
 > mkdir field\vegetation
-> vegetation-venv\Scripts\python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
+> python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
     --output field\vegetation tmp\M4211E4.laz tmp\M4211F3.laz
 ```
 
@@ -358,13 +352,13 @@ Nämä raja-arvot ovat kokeilun lähtöarvoja, **eivät kalibroituja ISOM-rajoja
 muutamalla tutulla alueella ja säädä esimerkiksi seuraavasti:
 
 ```
-> vegetation-venv\Scripts\python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
+> python utils\vegetation.py --boundary tmp\boundary.geojson --dem tmp\dem.tif ^
     --output field\vegetation2 --green-thresholds 0.15 0.35 0.55 ^
     --open-green-max 0.1 --open-canopy-max 0.15 tmp\merged.laz
 ```
 
 Luo `field\vegetation2` ensin. Muut asetukset näkee komennolla
-`vegetation-venv\Scripts\python utils\vegetation.py --help`. Toteutus ei vielä sisällä Karttapullauttimen latvuskorkeus-,
+`python utils\vegetation.py --help`. Toteutus ei vielä sisällä Karttapullauttimen latvuskorkeus-,
 taimikko- tai yksittäispalautepainotuksia; se ei siten pyri tuottamaan samaa kuvaa.
 Pisteet luetaan paloissa, mutta DEM ja ruudukoiden laskurit ovat muistissa. Laajoilla alueilla
 voi tarvita enemmän muistia. Varmista myös, että DEM:n ja rajauksen lähellä on riittävästi
