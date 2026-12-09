@@ -5,14 +5,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-
-def files_in(directory, suffixes, exactly_one=False):
-    paths = sorted(p.resolve() for p in directory.rglob("*")
-                   if p.is_file() and p.suffix.lower() in suffixes)
-    if not paths or (exactly_one and len(paths) != 1):
-        raise ValueError(f"{directory}: expected {'exactly one' if exactly_one else 'at least one'} "
-                         f"{', '.join(suffixes)} file, found {len(paths)}")
-    return paths
+import source_catalog
 
 
 def positive(value):
@@ -32,6 +25,8 @@ def nonnegative_integer(value):
 class Operation:
     """Interface used by the workflow engine."""
 
+    always_run = False
+
     @classmethod
     def configure(cls, parser):
         pass
@@ -49,39 +44,83 @@ class Operation:
         return []
 
     @classmethod
+    def signature_data(cls, common):
+        return None
+
+    @classmethod
     def run(cls, context):
         raise NotImplementedError
 
 
-class Boundary(Operation):
+class Classify(Operation):
+    always_run = True
+
     @classmethod
-    def inputs(cls, common):
-        shp = files_in(common.data / "source" / "rajaus", (".shp",), exactly_one=True)[0]
-        result = [shp]
-        for extension in (".shx", ".dbf", ".prj"):
-            sidecars = [p for p in shp.parent.iterdir()
-                        if p.stem.lower() == shp.stem.lower() and p.suffix.lower() == extension]
-            if len(sidecars) != 1:
-                raise ValueError(f"{shp}: missing or ambiguous {extension} sidecar")
-            result.extend(sidecars)
-        result.extend(p for p in shp.parent.iterdir()
-                      if p.stem.lower() == shp.stem.lower() and p.suffix.lower() == ".cpg")
-        return result
+    def configure(cls, parser):
+        parser.add_argument("--review", action="store_true")
+
+    @classmethod
+    def settings(cls, saved, legacy, overrides):
+        return {"review": overrides.get("review", False)}
 
     @classmethod
     def run(cls, ctx):
-        ctx.run_command(["ogr2ogr", "-t_srs", "EPSG:3067", ctx.outputs[0], ctx.inputs[0], "-nln", "rajaus"])
+        source_catalog.classify(ctx.common, ctx.settings["review"])
+        return []
+
+
+class Indexed(Operation):
+    role = ""
+    single = False
+
+    @classmethod
+    def entries(cls, common):
+        return source_catalog.selected(common, cls.role, cls.single)
+
+    @classmethod
+    def inputs(cls, common):
+        entries = cls.entries(common)
+        paths = [Path(entry["path"]) for entry in entries]
+        for entry in entries:
+            for name in (*entry["files"], *entry["fingerprints"]):
+                path = Path(name)
+                if path not in paths:
+                    paths.append(path)
+        return paths
+
+    @classmethod
+    def signature_data(cls, common):
+        return cls.entries(common)
+
+    @classmethod
+    def code_dependencies(cls):
+        return [Path(source_catalog.__file__).resolve()]
+
+
+class Boundary(Indexed):
+    role = "boundary"
+    single = True
+
+    @classmethod
+    def run(cls, ctx):
+        from osgeo import ogr
+        dataset = ogr.Open(str(ctx.inputs[0]))
+        layer = cls.entries(ctx.common)[0]["layer"]
+        source_layer = dataset.GetLayerByName(layer) if dataset else None
+        if source_layer is None or source_layer.GetSpatialRef() is None:
+            raise ValueError(f"{ctx.inputs[0]}: boundary layer is missing or has no coordinate reference system")
+        ctx.run_command(["ogr2ogr", "-t_srs", "EPSG:3067", ctx.outputs[0], ctx.inputs[0],
+                         layer, "-nln", "rajaus"])
+        boundary_wkt(ctx.outputs[0])
         return ctx.outputs
 
 
-class Merged(Operation):
-    @classmethod
-    def inputs(cls, common):
-        return files_in(common.data / "source" / "lidar", (".las", ".laz"))
+class Merged(Indexed):
+    role = "lidar"
 
     @classmethod
     def run(cls, ctx):
-        ctx.run_command(["pdal", "merge", *ctx.inputs, ctx.outputs[0]])
+        ctx.run_command(["pdal", "merge", *(entry["path"] for entry in cls.entries(ctx.common)), ctx.outputs[0]])
         return ctx.outputs
 
 
@@ -97,8 +136,9 @@ def boundary_wkt(path):
     geometries = []
     for feature in layer:
         geom = feature.GetGeometryRef()
-        if geom is None:
-            raise ValueError("boundary contains an empty geometry")
+        if geom is None or geom.IsEmpty() or ogr.GT_Flatten(geom.GetGeometryType()) not in (
+                ogr.wkbPolygon, ogr.wkbMultiPolygon):
+            raise ValueError("boundary must contain a nonempty polygon or multipolygon")
         geometries.append(geom.Clone())
     if len(geometries) != 1:
         raise ValueError("boundary must contain exactly one polygon or multipolygon")
@@ -249,7 +289,7 @@ class Vegetation(Merged):
 
     @classmethod
     def code_dependencies(cls):
-        return [Path(__file__).with_name("vegetation.py").resolve()]
+        return [*super().code_dependencies(), Path(__file__).with_name("vegetation.py").resolve()]
 
     @classmethod
     def run(cls, ctx):
@@ -259,7 +299,7 @@ class Vegetation(Merged):
         tempdir.mkdir()
         ctx.run_command(["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:4326",
                          geojson, ctx.dependencies["boundary"][0], "rajaus"])
-        command = [sys.executable, cls.code_dependencies()[0], "--boundary", geojson,
+        command = [sys.executable, Path(__file__).with_name("vegetation.py").resolve(), "--boundary", geojson,
                    "--dem", ctx.dependencies["dem"][0], "--output", outdir, "--temp", tempdir]
         for name, value in ctx.settings.items():
             flag = "--" + name.replace("_", "-")
@@ -270,23 +310,27 @@ class Vegetation(Merged):
                 command.extend([flag, *map(str, value)])
             else:
                 command.extend([flag, str(value)])
-        ctx.run_command([*command, *ctx.inputs])
+        ctx.run_command([*command, *(entry["path"] for entry in cls.entries(ctx.common))])
         return [outdir / path.name for path in ctx.outputs[:2]] + [tempdir / path.name for path in ctx.outputs[2:]]
 
 
-class Raster(Operation):
+class Raster(Indexed):
     folder = ""
 
     @classmethod
     def inputs(cls, common):
-        return files_in(common.data / "source" / cls.folder, (".jp2",))
+        return super().inputs(common)
+
+    @classmethod
+    def entries(cls, common):
+        return source_catalog.selected(common, cls.folder, cls.single)
 
     @classmethod
     def run(cls, ctx):
         source = ctx.stage / "merged.vrt"
-        ctx.run_command(["gdalbuildvrt", source, *ctx.inputs])
+        ctx.run_command(["gdalbuildvrt", "-strict", source, *(entry["path"] for entry in cls.entries(ctx.common))])
         ctx.run_command(["gdalwarp", "-cutline", ctx.dependencies["boundary"][0], "-crop_to_cutline",
-                         "-dstalpha", "-s_srs", "EPSG:3067", "-co", "COMPRESS=JPEG", source, ctx.outputs[0]])
+                         "-dstalpha", "-t_srs", "EPSG:3067", "-co", "COMPRESS=JPEG", source, ctx.outputs[0]])
         return ctx.outputs
 
 
@@ -299,27 +343,25 @@ class Vaaravari(Raster):
 
 
 class Mapant(Raster):
-    @classmethod
-    def inputs(cls, common):
-        png = files_in(common.data / "source" / "mapant", (".png",), exactly_one=True)[0]
-        sidecars = [p for p in png.parent.iterdir()
-                    if p.stem.lower() == png.stem.lower() and p.suffix.lower() in (".pgw", ".wld")]
-        if len(sidecars) != 1:
-            raise ValueError(f"{png}: expected exactly one matching .pgw or .wld file")
-        return [png, sidecars[0]]
+    folder = "mapant"
+    single = True
 
     @classmethod
     def run(cls, ctx):
+        from osgeo import gdal
+        dataset = gdal.Open(str(ctx.inputs[0]))
+        if dataset is None:
+            raise ValueError(f"cannot open raster: {ctx.inputs[0]}")
+        source_srs = [] if dataset.GetProjection() else ["-s_srs", "EPSG:3067"]
         ctx.run_command(["gdalwarp", "-cutline", ctx.dependencies["boundary"][0], "-crop_to_cutline",
-                         "-dstalpha", "-s_srs", "EPSG:3067", "-co", "COMPRESS=JPEG",
+                         "-dstalpha", *source_srs, "-t_srs", "EPSG:3067", "-co", "COMPRESS=JPEG",
                          ctx.inputs[0], ctx.outputs[0]])
         return ctx.outputs
 
 
-class Osm(Operation):
-    @classmethod
-    def inputs(cls, common):
-        return files_in(common.data / "source" / "osm", (".osm",), exactly_one=True)
+class Osm(Indexed):
+    role = "osm"
+    single = True
 
     @classmethod
     def run(cls, ctx):
@@ -328,12 +370,13 @@ class Osm(Operation):
         return ctx.outputs
 
 
-class TerrainDatabase(Operation):
+class TerrainDatabase(Indexed):
     folder = "maastotietokanta"
+    single = True
 
     @classmethod
-    def inputs(cls, common):
-        return files_in(common.data / "source" / cls.folder, (".gpkg",), exactly_one=True)
+    def entries(cls, common):
+        return source_catalog.selected(common, cls.folder, cls.single)
 
     @classmethod
     def run(cls, ctx):
@@ -369,10 +412,18 @@ class Properties(TerrainDatabase):
 
     @classmethod
     def run(cls, ctx):
-        try:
-            layer, sql = property_selection(ctx.inputs[0])
-        except sqlite3.Error as error:
-            raise ValueError(f"{ctx.inputs[0]}: {error}") from error
+        entry = cls.entries(ctx.common)[0]
+        if entry["driver"] == "GPKG":
+            try:
+                layer, sql = property_selection(ctx.inputs[0])
+            except sqlite3.Error as error:
+                raise ValueError(f"{ctx.inputs[0]}: {error}") from error
+        else:
+            from osgeo import gdal
+            dataset = gdal.OpenEx(str(ctx.inputs[0]), gdal.OF_VECTOR)
+            if dataset is None or dataset.GetLayerCount() != 1:
+                raise ValueError(f"{ctx.inputs[0]}: properties require a single vector layer or a GeoPackage")
+            layer, sql = dataset.GetLayer(0).GetName(), None
         command = ["ogr2ogr", "-f", "GPKG", "-clipsrc", ctx.dependencies["boundary"][0]]
         if sql:
             command.extend(["-dialect", "SQLite", "-sql", sql])

@@ -85,7 +85,9 @@ alue. Tallenna alue *Shapefile* (ESRi Shapefile) -muodossa valikon *Save->Shapef
 
 ![geojson.net](images/geojsonio.png)
 
-Pura ladattu ZIP siten, että Shapefile-oheistiedostoineen sijaitsee polussa
+Automaattista työnkulkua varten voit tallentaa ladatun ZIPin sellaisenaan
+`data\source`-kansioon. Alla olevaa käsin ajettavaa komentoa varten pura ZIP
+siten, että Shapefile-oheistiedostoineen sijaitsee polussa
 `data\source\rajaus\layers\POLYGON.shp`. Korvaa polku komennossa, jos purku tuottaa
 erilaisen rakenteen.
 
@@ -123,7 +125,9 @@ Lista noudettavasta materiaalista muodostuu oikeaan reunaan. Noudettavia materia
 
 ![MML](images/MML.png)
 
-Tee lataustilaus ja odota, että saat sähköpostiisi latauslinkin. Lataa ja pura aineistot
+Tee lataustilaus ja odota, että saat sähköpostiisi latauslinkin. Automaattinen
+työnkulku lukee myös purkamattomat ZIPit mistä tahansa `data\source`-kansion
+alikansiosta. Alla olevia käsin ajettavia esimerkkejä varten lataa ja pura aineistot
 omiin lähtöaineistokansioihinsa: pistepilvet kansioon `data\source\lidar`, ortokuvat
 kansioon `data\source\orto`, väärävärikuvat kansioon `data\source\vaaravari`,
 maastotietokanta kansioon `data\source\maastotietokanta` ja kiinteistörekisterikartta
@@ -137,7 +141,8 @@ hiirellä rajataan kartalta noudettava suorakaiteenmuotoinen alue. Käytä tuonn
 
 ![MapAnt](images/mapant.png)
 
-Pura ladattu ZIP kansioon `data\source\mapant` ja säilytä PNG:n sijaintitiedot sen mukana.
+Automaattiselle työnkululle riittää ZIP `data\source`-kansiossa. Käsin ajettavia
+esimerkkejä varten pura ZIP kansioon `data\source\mapant` ja säilytä PNG:n sijaintitiedot.
 
 ### OpenStreetMap (OSM)
 
@@ -152,7 +157,8 @@ Kopioi ladattu `map.osm` hakemistoon `data\source\osm`.
 
 Vaihtoehtona alla oleville yksittäisille komennoille `utils\workflow.py` tuottaa
 valitut tulokset ja niiden tarvitsemat välitulokset. Se etsii lähtöaineistot
-`data\source`-kansion alikansioista; ZIP-tiedostot on purettava ensin. Aja komennot
+`data\source`-kansiosta ja sen alikansioista sekä ZIP-paketeista. Kansionimet
+eivät määrää aineiston lajia. Aja komennot
 projektikansiossa aktivoidussa Miniforge Promptissa, esimerkiksi:
 
 ```bat
@@ -164,6 +170,7 @@ Käytettävissä olevat targetit ovat:
 
 | Target | Tulos |
 |---|---|
+| `classify` | Tunnistaa ja luokittelee lähdeaineistot |
 | `boundary` | Rajaus (`output\rajaus.gpkg`) |
 | `merged`, `ground`, `dem`, `dem_dense` | Pistepilven ja DEM:n välitulokset (`tmp`) |
 | `contours` | Tuotavat korkeuskäyrät |
@@ -176,12 +183,33 @@ Jo ajantasaiset vaiheet ohitetaan. Työkalu ilmoittaa kunkin vaiheen alkamisen,
 ohituksen ja valmistumisen sekä näyttää komentojen oman tulosteen; pitkän komennon
 aikana se ilmoittaa myös kuluneen ajan. Tarkkaa prosenttia ei ole kaikissa vaiheissa.
 
-Lähtöaineistokansiossa voi olla useita LAS/LAZ-tiedostoja tai saman aineistolajin
-JP2-kuvia; kaikki käytetään. Rajauksia, MapAnt-kuvia, OSM-tiedostoja ja
-maastotietokannan tai kiinteistöjen GeoPackageja pitää kutakin olla yksi.
-Rajauksen Shapefile tarvitsee myös `.shx`, `.dbf` ja `.prj` -tiedostot, ja MapAntin
-PNG vastaavan `.pgw`- tai `.wld`-tiedoston. Kiinteistöjen yksitasoisesta
-GeoPackagesta käytetään sen ainoaa tasoa; monitasoisesta yhdistetään
+Työnkulku tunnistaa GDALin avaamia rastereita ja vektoreita sekä LAS/LAZ-pistepilviä.
+Se ehdottaa jokaiselle tunnistetulle aineistolle lajia, joka vahvistetaan Enterillä
+tai vaihdetaan kirjoittamalla listassa näkyvä laji; `ignore` ohittaa aineiston.
+Ehdotus perustuu myös tiedostonimeen eikä esimerkiksi erota varmasti orto- ja
+väärävärikuvia. Jos rajauksessa on useita polygonitasoja, valitse taso.
+Tuntemattomat tiedostot ilmoitetaan ja ohitetaan.
+
+Valinnat tallennetaan tiedostoon `data\source\source-index.json`. Luokittelu
+ajetaan automaattisesti ja vain uusista tai muuttuneista aineistoista kysytään.
+Kaikkia valintoja voi tarkastella ja muuttaa komennolla:
+
+```bat
+python utils\workflow.py classify --review
+```
+
+Luokittelu tarvitsee syötettä komentoriviltä; ilman sitä puuttuvat valinnat
+aiheuttavat virheen. ZIPit puretaan välimuistiin `data\tmp\.source-cache`, ei
+alkuperäisten aineistojen päälle. Sisäkkäisiä ZIPejä ei tueta. Jos välimuistin
+sisältöä on muutettu, poista virheilmoituksessa mainittu välimuistikansio.
+
+Pistepilviä ja saman lajin orto- tai väärävärirastereita voi olla useita.
+Rajauksia, MapAnt-kuvia, OSM-aineistoja ja maastotietokanta- tai
+kiinteistöaineistoja pitää kutakin olla yksi. Formaatin vaatimat oheistiedostot
+on säilytettävä yhdessä. MapAnt-kuvalle ilman koordinaattijärjestelmää oletetaan
+EPSG:3067; muilla rastereilla tulee olla oikea koordinaattijärjestelmä.
+Kiinteistöjen yksitasoisesta vektoriaineistosta käytetään sen ainoaa tasoa;
+monitasoisesta GeoPackagesta yhdistetään
 `_kiinteistoraja`-päätteiset tasot alla kuvatuin kenttävaatimuksin. Rajauksen
 on sisällettävä yksi polygoni tai multipolygoni. Työkalu
 pysähtyy, jos tarvittava aineisto tai valinta puuttuu.

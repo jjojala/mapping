@@ -24,8 +24,9 @@ class Rule(NamedTuple):
 
 
 RULES = {
-    "boundary": Rule((), ("output/rajaus.gpkg",), mapping_tasks.Boundary),
-    "merged": Rule((), ("tmp/merged.laz",), mapping_tasks.Merged),
+    "classify": Rule((), (), mapping_tasks.Classify),
+    "boundary": Rule(("classify",), ("output/rajaus.gpkg",), mapping_tasks.Boundary),
+    "merged": Rule(("classify",), ("tmp/merged.laz",), mapping_tasks.Merged),
     "ground": Rule(("boundary", "merged"), ("tmp/ground.laz",), mapping_tasks.Ground),
     "dem": Rule(("ground",), ("tmp/dem.tif",), mapping_tasks.Dem),
     "dem_dense": Rule(("ground",), ("tmp/dem_dense.tif",), mapping_tasks.DenseDem),
@@ -224,6 +225,11 @@ def execute(common, targets, state_dir):
         rule = RULES[name]
         operation = rule.operation
         prefix = f"[{index}/{len(names)}] {name}"
+        if operation.always_run:
+            ctx = Context(common, data / "tmp", [], {}, [], configs[name], run_command,
+                          lambda message: print(f"{prefix}: {message}", flush=True))
+            operation.run(ctx)
+            continue
         inputs = operation.inputs(common)
         dependencies = {dep: [data / path for path in RULES[dep].outputs] for dep in rule.dependencies}
         deps = [path for paths in dependencies.values() for path in paths]
@@ -237,7 +243,7 @@ def execute(common, targets, state_dir):
                            for key, value in vars(common).items()}
         signature = {"inputs": {str(path): file_info(path) for path in [*inputs, *deps]},
                      "settings": config, "common": common_settings, "workflow": file_info(Path(__file__)),
-                     "operation": file_info(code)}
+                     "operation": file_info(code), "operation_data": operation.signature_data(common)}
         paths = [data / path for path in rule.outputs]
         state_path = state_dir / f"{name}.json"
         state = read_json(state_path)
@@ -263,7 +269,8 @@ def execute(common, targets, state_dir):
             if (operation.inputs(common) != inputs or
                     {str(path): file_info(path) for path in [*inputs, *deps]} != signature["inputs"] or
                     file_info(Path(__file__)) != signature["workflow"] or
-                    file_info(code) != signature["operation"]):
+                    file_info(code) != signature["operation"] or
+                    operation.signature_data(common) != signature["operation_data"]):
                 raise RuntimeError(f"{name}: inputs changed during generation; retry")
             for path in paths:
                 key = str(path.relative_to(data))

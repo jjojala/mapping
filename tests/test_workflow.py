@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -22,6 +23,7 @@ sys.path.insert(0, str(SCRIPT.parent))
 spec = importlib.util.spec_from_file_location("workflow", SCRIPT)
 workflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(workflow)
+import source_catalog
 
 
 class WorkflowTest(unittest.TestCase):
@@ -36,6 +38,21 @@ class WorkflowTest(unittest.TestCase):
             (self.source / "rajaus" / ("area" + extension)).write_text("boundary")
         (self.source / "lidar" / "input.laz").write_text("lidar")
         self.generated = []
+        def fake_probe(path):
+            if path.name == "area.shp":
+                files = [path.with_suffix(ext) for ext in (".shp", ".shx", ".dbf", ".prj")]
+                if not all(p.exists() for p in files):
+                    raise ValueError("missing or ambiguous shapefile sidecar")
+                return "vector", files, ["area"], "ESRI Shapefile"
+            if path.name == "input.laz":
+                return "lidar", [path], [], "LAS"
+            return None
+        probe_patch = mock.patch.object(source_catalog, "probe", side_effect=fake_probe)
+        input_patch = mock.patch("builtins.input", return_value="")
+        probe_patch.start()
+        input_patch.start()
+        self.addCleanup(probe_patch.stop)
+        self.addCleanup(input_patch.stop)
 
     def generate(self, rule, data, stage, inputs, settings):
         self.generated.append(rule)
@@ -49,6 +66,8 @@ class WorkflowTest(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(sys, "argv", argv))
             for name, rule in workflow.RULES.items():
+                if rule.operation.always_run:
+                    continue
                 stack.enter_context(mock.patch.object(
                     rule.operation, "run",
                     side_effect=lambda ctx, name=name: self.generate(
@@ -153,7 +172,7 @@ class WorkflowTest(unittest.TestCase):
         with mock.patch.object(sys, "argv", argv), mock.patch.object(rule.operation, "run", side_effect=run):
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 workflow.main()
-        self.assertIn("[1/1] boundary: operation progress", output.getvalue())
+        self.assertIn("boundary: operation progress", output.getvalue())
 
     def test_common_setting_changes_invalidate_operation(self):
         state = self.data / "tmp" / ".workflow"
@@ -229,6 +248,7 @@ class WorkflowTest(unittest.TestCase):
         (self.source / "rajaus" / "area.prj").unlink()
         with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
             self.run_workflow("boundary")
+        (self.source / "rajaus" / "area.prj").write_text("boundary")
         (self.source / "lidar" / "input.laz").unlink()
         with self.assertRaisesRegex(ValueError, "at least one"):
             self.run_workflow("merged")
@@ -290,6 +310,13 @@ class WorkflowGeospatialTest(unittest.TestCase):
             ]}))
             subprocess.run(["ogr2ogr", "-f", "ESRI Shapefile", str(boundary_dir / "area.shp"),
                             str(geojson)], check=True, capture_output=True)
+            with zipfile.ZipFile(boundary_dir / "area.zip", "w") as archive:
+                for part in sorted(boundary_dir.glob("area.*")):
+                    if part.suffix != ".zip":
+                        archive.write(part, "layers/" + part.name)
+            for part in boundary_dir.glob("area.*"):
+                if part.suffix != ".zip":
+                    part.unlink()
             grid_x, grid_y = np.meshgrid(np.arange(500000.5, 500012, 1),
                                          np.arange(7000000.5, 7000012, 1))
             x, y = grid_x.ravel(), grid_y.ravel()
@@ -305,7 +332,7 @@ class WorkflowGeospatialTest(unittest.TestCase):
 
             def run(*options):
                 result = subprocess.run([sys.executable, str(SCRIPT), "--data", str(data),
-                                         "vegetation", *options], text=True, capture_output=True)
+                                         "vegetation", *options], text=True, capture_output=True, input="\n\n")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return result.stdout
 
@@ -389,7 +416,7 @@ class WorkflowGeospatialTest(unittest.TestCase):
             targets = ["contours", "contours_dense", "hillshade", "tri", "mapant",
                        "orto", "vaaravari", "osm", "maastotietokanta", "kiinteistot"]
             result = subprocess.run([sys.executable, str(SCRIPT), "--data", str(data), *targets],
-                                    text=True, capture_output=True)
+                                    text=True, capture_output=True, input="\n" * 10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for target in targets:
                 for output in workflow.RULES[target].outputs:

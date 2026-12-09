@@ -21,7 +21,9 @@ Ehdotettu kansiorakenne ja sisältö:
 Usean aineistotiedoston yhdistämisen testaamiseksi tarvitaan vähintään kaksi vierekkäistä
 pistepilveä sekä kaksi vierekkäistä ortokuvaa ja väärävärikuvaa. Rajauksen on hyvä ulottua
 niiden saumojen yli. Tiedostonimet voivat poiketa valmisteluohjeen esimerkeistä.
-Lähtöaineistot voi tuoda myös alkuperäisinä ZIP-paketteina; ne on purettava ennen käyttöä.
+Automaattinen työnkulku hyväksyy myös alkuperäiset ZIP-paketit ja luokittelee
+aineistot vuorovaikutteisesti. Taulukon kansiot ovat tarpeen alla olevan ohjeen
+käsin ajettavissa komentoesimerkeissä, eivät automaattisessa työnkulussa.
 
 DEM, korkeuskäyrät ja muut testauksen tuotokset luodaan lähtöaineistoista, eikä niitä tarvitse
 tuoda. Väliaikaistiedostot, joita ei tuoda sellaisinaan OOM:ään, sijoitetaan kansioon

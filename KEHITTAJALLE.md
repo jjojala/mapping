@@ -71,6 +71,12 @@ tuotosten suojauksen. Kartta-aineistojen käsittelyrutiinit ovat erillisessä
 rutiini kirjastoon ja viittaa siihen työnkulun `RULES`-taulukossa yhdessä
 riippuvuuksien ja tulospolkujen kanssa.
 
+Lähteiden tunnistus, ZIP-välimuisti ja käyttäjän luokitteluindeksi ovat
+[`utils/source_catalog.py`](utils/source_catalog.py)-moduulissa. `classify`
+on aina suoritettava vuorovaikutteinen vaihe; aineistoja käyttävät rutiinit
+lukevat indeksistä vain oman lajinsa ja sisällyttävät valintansa
+ajantasaisuustarkistukseen.
+
 Rutiini määrittelee targetin komentoriviasetukset `configure`-metodissa ja
 muodostaa sekä tarkistaa pysyvät asetuksensa `settings`-metodissa.
 `inputs` palauttaa lähtötiedostot ja `code_dependencies` tarvittaessa muut
