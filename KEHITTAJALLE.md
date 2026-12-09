@@ -33,7 +33,8 @@ käsiteltävät tulokset OOM:ssä Windowsin kautta.
 
 ## Pohja-aineiston valmistelun komennot WSL:ssä
 
-[Pohja-aineiston valmisteluohjeen](README.md) komennot ovat Windowsin `cmd`-syntaksia, eivät suoraan
+[Pääohjeen](README.md) ja [yksittäisten käsittelyvaiheiden](MANUAL.md) komennot
+ovat Windowsin `cmd`-syntaksia, eivät suoraan
 WSL-komentoja: vaihda poluissa `\` merkiksi `/` ja rivin lopun `^` merkiksi `\`. Esimerkiksi
 rajauksen lukeminen ja PDAL-rajaus tehdään Bashissa näin projektikansiossa:
 

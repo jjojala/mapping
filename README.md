@@ -42,14 +42,6 @@ Documents\
 	+ Kaitajarvi\
 		+ data\
 		|	+ source\	-- alkuperäiset lähtöaineistot
-		|	|	+ rajaus\
-		|	|	+ lidar\
-		|	|	+ orto\
-		|	|	+ vaaravari\
-		|	|	+ maastotietokanta\
-		|	|	+ kiinteistot\
-		|	|	+ mapant\
-		|	|	+ osm\
 		|	+ tmp\		-- väliaikaistiedostot
 		|	+ output\	-- OOM:ään tuotavat tulokset ja rajaus
 		+ utils\	-- skriptit ja translaatiotaulukko puretusta paketista
@@ -59,8 +51,7 @@ Siirry aktivoidussa Miniforge Promptissa projektikansioon ja luo aineistokansiot
 
 ```bat
 cd /d "%USERPROFILE%\Documents\Kaitajarvi"
-mkdir data\source\rajaus data\source\lidar data\source\orto data\source\vaaravari
-mkdir data\source\maastotietokanta data\source\kiinteistot data\source\mapant data\source\osm
+mkdir data\source
 mkdir data\tmp data\output
 ```
 
@@ -85,24 +76,9 @@ alue. Tallenna alue *Shapefile* (ESRi Shapefile) -muodossa valikon *Save->Shapef
 
 ![geojson.net](images/geojsonio.png)
 
-Automaattista työnkulkua varten voit tallentaa ladatun ZIPin sellaisenaan
-`data\source`-kansioon. Alla olevaa käsin ajettavaa komentoa varten pura ZIP
-siten, että Shapefile-oheistiedostoineen sijaitsee polussa
-`data\source\rajaus\layers\POLYGON.shp`. Korvaa polku komennossa, jos purku tuottaa
-erilaisen rakenteen.
-
-geojson.net -palvelu käyttää WGS-84, eli EPSG:4326 -koordinaattijärjestelmää. Sen sijaan maanmittauslaitos käyttää
-kaikissa aineistoissaa ETRS-TM35FIN, eli EPSG:3067 -koordinaattijärjestelmää. Jäljempänä oletetaan, että rajaus
-annetaan ETRS-TM35FIN -muodossa, joten rajaus on tarpeen muuttaa ETRS-TM35FIN -muotoon.
-
-Muunna aluerajaus MML:n käyttämään koordinaatistoon. Alla ja jatkossa komennot suoritetaan
-aktivoidussa Miniforge Promptissa projektikansiossa `Documents\Kaitajarvi`:
-
-```
-> ogr2ogr -t_srs EPSG:3067 data\output\boundary.gpkg data\source\rajaus\layers\POLYGON.shp -nln boundary
-```
-Myöhemmät komennot voi ajaa samassa ikkunassa. Jos avaat uuden ikkunan, aktivoi `mapping`
-ja siirry uudelleen projektikansioon.
+Tallenna ladattu ZIP sellaisenaan `data\source`-kansioon. Automaattinen
+työnkulku muuntaa rajauksen EPSG:3067-koordinaatistoon; käsin ajettava
+muunnos on [erillisessä ohjeessa](MANUAL.md#alueen-rajauksen-muuntaminen).
 
 ## Aineistot
 
@@ -125,13 +101,9 @@ Lista noudettavasta materiaalista muodostuu oikeaan reunaan. Noudettavia materia
 
 ![MML](images/MML.png)
 
-Tee lataustilaus ja odota, että saat sähköpostiisi latauslinkin. Automaattinen
-työnkulku lukee myös purkamattomat ZIPit mistä tahansa `data\source`-kansion
-alikansiosta. Alla olevia käsin ajettavia esimerkkejä varten lataa ja pura aineistot
-omiin lähtöaineistokansioihinsa: pistepilvet kansioon `data\source\lidar`, ortokuvat
-kansioon `data\source\orto`, väärävärikuvat kansioon `data\source\vaaravari`,
-maastotietokanta kansioon `data\source\maastotietokanta` ja kiinteistörekisterikartta
-kansioon `data\source\kiinteistot`. Korvaa jäljempänä esimerkkitiedostonimet omillasi.
+Tee lataustilaus ja odota sähköpostin latauslinkkiä. Lataa aineistot
+`data\source`-kansioon; ZIP-paketteja ei tarvitse purkaa eikä aineistoja
+erotella alikansioihin.
 
 ### MapAnt
 
@@ -141,13 +113,12 @@ hiirellä rajataan kartalta noudettava suorakaiteenmuotoinen alue. Käytä tuonn
 
 ![MapAnt](images/mapant.png)
 
-Automaattiselle työnkululle riittää ZIP `data\source`-kansiossa. Käsin ajettavia
-esimerkkejä varten pura ZIP kansioon `data\source\mapant` ja säilytä PNG:n sijaintitiedot.
+Tallenna ZIP `data\source`-kansioon.
 
 ### OpenStreetMap (OSM)
 
 OSM -palvelu löytyy osoitteesta https://openstreetmap.org/. Aineiston voi rajata ja tuoda karttanäkymästä *Export* -toiminnolla.
-Kopioi ladattu `map.osm` hakemistoon `data\source\osm`.
+Kopioi ladattu `map.osm` kansioon `data\source`.
 
 ![OSM](images/OSM.png)
 
@@ -155,7 +126,7 @@ Kopioi ladattu `map.osm` hakemistoon `data\source\osm`.
 
 ### Automaattinen työnkulku
 
-Vaihtoehtona alla oleville yksittäisille komennoille `utils\workflow.py` tuottaa
+`utils\workflow.py` tuottaa
 valitut tulokset ja niiden tarvitsemat välitulokset. Se etsii lähtöaineistot
 `data\source`-kansiosta ja sen alikansioista sekä ZIP-paketeista. Kansionimet
 eivät määrää aineiston lajia. Aja komennot
@@ -165,6 +136,19 @@ projektikansiossa aktivoidussa Miniforge Promptissa, esimerkiksi:
 python utils\workflow.py contours vegetation
 python utils\workflow.py mapant orthophoto false_color osm terrain_database property_boundaries
 ```
+
+Kaikki tuotokset, myös kokeelliset kuvat, voi tehdä testiaineistoista repositorion
+juuressa yhdellä komennolla:
+
+```bat
+python utils\workflow.py --data tests\data ^
+  contours contours_dense hillshade tri vegetation ^
+  tpi ground_density vegetation_height ground_intensity flow_accumulation ^
+  mapant orthophoto false_color osm terrain_database property_boundaries
+```
+
+Komento edellyttää, että kaikki tarvittavat lähdeaineistot ovat käytettävissä.
+Riippuvuudet suoritetaan automaattisesti ja tallennettuja target-asetuksia käytetään.
 
 Käytettävissä olevat targetit ovat:
 
@@ -176,6 +160,7 @@ Käytettävissä olevat targetit ovat:
 | `contours` | Tuotavat korkeuskäyrät |
 | `contours_dense`, `hillshade`, `tri` | Tarkkojen käyrien kuva, rinnevarjostus ja TRI |
 | `vegetation` | Vihreän kasvillisuuden ja avoimien alueiden kuvat sekä välitulokset |
+| `tpi`, `ground_density`, `vegetation_height`, `ground_intensity`, `flow_accumulation` | Kokeelliset maasto- ja LiDAR-kuvat; menetelmät ja rajoitukset [kokeiluohjeessa](EXPERIMENTING.md) |
 | `mapant`, `orthophoto`, `false_color`, `osm`, `terrain_database`, `property_boundaries` | Vastaavat rajatut aineistot |
 
 Luokittelussa `orthophoto` tarkoittaa ortokuvaa, `false_color` väärävärikuvaa,
@@ -215,7 +200,7 @@ on säilytettävä yhdessä. MapAnt-kuvalle ilman koordinaattijärjestelmää ol
 EPSG:3067; muilla rastereilla tulee olla oikea koordinaattijärjestelmä.
 Kiinteistöjen yksitasoisesta vektoriaineistosta käytetään sen ainoaa tasoa;
 monitasoisesta GeoPackagesta yhdistetään
-`_kiinteistoraja`-päätteiset tasot alla kuvatuin kenttävaatimuksin. Rajauksen
+`_kiinteistoraja`-päätteiset tasot [käsittelyohjeen kenttävaatimuksin](MANUAL.md#kiinteistörajojen-valmistelu-ja-tuonti). Rajauksen
 on sisällettävä yksi polygoni tai multipolygoni. Työkalu
 pysähtyy, jos tarvittava aineisto tai valinta puuttuu.
 
@@ -239,8 +224,7 @@ asetukset ovat `--resolution`, `--radius` ja `--window`. Targeteilla
 Kasvillisuudelle ovat käytettävissä
 `--cell-size`, `--lower`, `--upper`, `--min-returns`, `--green-thresholds`,
 `--open-green-max`, `--open-canopy-max` sekä `--assume-epsg3067` (sen voi
-perua asetuksella `--no-assume-epsg3067`). Oletusarvot vastaavat alla kuvattuja
-käsittelyvaiheita. Yhteiset asetukset ja targetit sekä yksittäisen targetin
+perua asetuksella `--no-assume-epsg3067`). Yhteiset asetukset ja targetit sekä yksittäisen targetin
 asetukset näkyvät komennoilla:
 
 ```bat
@@ -275,305 +259,7 @@ Testiaineistojen kanssa voi käyttää samaa työkalua repositorion juuresta:
 python utils\workflow.py --data tests\data vegetation
 ```
 
-Alla olevat komennot ovat vaihtoehtoinen tapa suorittaa vaiheet käsin.
-
-### MapAnt -kartan valmistelu
-
-Rajataan kartoitettava alue:
-
-```
-> gdalwarp -cutline data\output\boundary.gpkg -crop_to_cutline -dstalpha -s_srs EPSG:3067 ^
-            -co COMPRESS=JPEG data\source\mapant\MapAnt.png data\output\mapant.tif
-```
-
-Tässä vaiheessa on luontevaa luoda OOM -kartta ja tuoda sinne edellä synnytetty `data\output\mapant.tif` taustakartaksi
-georeferointeineen ja erannon asetuksineen (kts. pikakartan valmistusohjetta). Maanmittauslaitos tuottaa Ilmatieteenlaitoksen erantomittausten pohjalta [erantokarttaa](https://www.maanmittauslaitos.fi/kartat-ja-paikkatieto/kartat/erantokartta), jonka mukaan eranto kannattaa OOM:ssä asettaa.
-
-### Ortoilmakuvien valmistelu
-
-Yhdistetään ja rajataan kuvat:
-
-```
-> gdalbuildvrt data\tmp\orthophoto_merged.vrt data\source\orto\M4211E.jp2 data\source\orto\M4211F.jp2
-> gdalwarp -cutline data\output\boundary.gpkg -crop_to_cutline -dstalpha -s_srs EPSG:3067 ^
-           -co compress=JPEG data\tmp\orthophoto_merged.vrt data\output\orthophoto.tif
-```
-> [!TIP]
-> Pieniä rasteritiedostoja voi yhdistää myös komennolla `gdalwarp`:
-> ```
-> > gdalwarp data\source\orto\M4211E.jp2 data\source\orto\M4211F.jp2 data\tmp\orthophoto_merged.tif
-> ```
-
-Tässä vaiheessa on jälleen hyvä avata syntynyt `data\output\orthophoto.tif` luotavan kartan taustakartaksi.
-
-Väärävärikuvat käsitellään samalla tavalla, mutta omasta hakemistostaan:
-
-```
-> gdalbuildvrt data\tmp\false_color_merged.vrt data\source\vaaravari\M4211E.jp2 data\source\vaaravari\M4211F.jp2
-> gdalwarp -cutline data\output\boundary.gpkg -crop_to_cutline -dstalpha -s_srs EPSG:3067 ^
-           -co compress=JPEG data\tmp\false_color_merged.vrt data\output\false_color.tif
-```
-
-Väärävärikuvan avulla voi tutkia esimerkiksi kasvillisuuskuvioiden rajoja. Väri ei kuitenkaan
-sellaisenaan kerro maaston kulkukelpoisuutta; vertaa sitä ortokuvaan ja laserpohjaan.
-
-### Kiinteistörajojen valmistelu ja tuonti
-
-Tarkista ensin ladatun GeoPackagen tasojen nimet. Korvaa esimerkin tiedostonimi omallasi:
-
-```
-> ogrinfo -so data\source\kiinteistot\kiinteistorekisterikartta.gpkg
-```
-
-Jos tiedostossa on yksi haluttu kiinteistörajataso, rajaa se seuraavasti. Korvaa
-`TASON_NIMI` listauksessa näkyvällä nimellä:
-
-```
-> ogr2ogr -f GPKG -clipsrc data\output\boundary.gpkg -nln property_boundaries ^
-    data\output\property_boundaries.gpkg data\source\kiinteistot\kiinteistorekisterikartta.gpkg TASON_NIMI
-```
-
-Jos rajausalueen kiinteistörajat ovat usealla tasolla, ne voi yhdistää samalla kun
-rajataan. Esimerkiksi aineistossa, jossa ovat tasot `M4211C_kiinteistoraja` ja
-`M4211E_kiinteistoraja` ja alla näkyvät kentät:
-
-```
-> ogr2ogr -f GPKG -clipsrc data\output\boundary.gpkg -dialect SQLite ^
-    -sql "SELECT geom, ID, LAJI, LAHDEAINEI, INTERPOLOI FROM M4211C_kiinteistoraja UNION SELECT geom, ID, LAJI, LAHDEAINEI, INTERPOLOI FROM M4211E_kiinteistoraja" ^
-    -nln property_boundaries data\output\property_boundaries.gpkg data\source\kiinteistot\kiinteistorekisterikartta.gpkg
-```
-
-Korvaa tasonimet oman aineiston nimillä ja lisää tarvittaessa vastaavia `UNION SELECT`
--osia. Kenttien ja geometriakentän nimet voi tarkistaa komennolla
-`ogrinfo -so data\source\kiinteistot\kiinteistorekisterikartta.gpkg TASON_NIMI`; niiden on vastattava
-toisiaan yhdistettävillä tasoilla. `UNION` poistaa vain kaikilta valituilta kentiltään
-ja geometrialtaan identtiset rivit, ei välttämättä muita päällekkäisiä rajoja. Jos tasot
-ovat eri tiedostoissa, niitä ei voi yhdistää tällä esimerkillä suoraan.
-
-Komennot luovat uuden `data\output\property_boundaries.gpkg`-tiedoston; käytä seuraavassa ajossa
-uutta tulostiedoston nimeä tai poista edellinen tulos. Lopputulos voidaan tuoda
-_taustakarttana_ OOM-karttaan.
-
-### OpenStreetMap -kartan valmistelu ja tuonti
-
-OSM -kartta ei käytä MML:n käyttämää koordinaattijärjestelmää, joten se pitää muuttaa samalla kun rajataan alue:
-
-```
-> ogr2ogr -t_srs EPSG:3067 -clipsrc data\output\boundary.gpkg data\output\osm.gpkg data\source\osm\map.osm
-```
-
-Lopputuloksena syntyvä `data\output\osm.gpkg` on yleensä mielekästä avata taustakarttana. Tällöin taustakartan
-avaulla piirretään taustakartan halutut kohteet myös OOM-karttaan.
-
-Jos OSM-kartta sisältää huomattavan paljon kartalle sellaisenaan tuotavia kohteita (esimerkiksi polkuja), voi olla
-mielekästä tuoda OSM-kartta OOM-karttaan sellaisenaan. Tuotuun karttaan sovelletaan sellaisenaan `OSM-ISOM2017.crt`
--translaaatiotaulua.
-
-### Maastotietokannan valmistelu ja tuonti
-
-Rajataan maastotietokanta:
-
-```
-> ogr2ogr -nlt PROMOTE_TO_MULTI -clipsrc data\output\boundary.gpkg ^
-    data\output\terrain_database.gpkg data\source\maastotietokanta\maastotietokanta_kaikki.gpkg
-```
-
-Lopputuloksena syntyvä `data\output\terrain_database.gpkg` tuodaan OOM -karttaan. Maastotietokannan symbolit muutetaan OMAP -symboleiksi
-lataamalla `utils\MTK-ISOM2017.crt` -tiedosto. Hyödyttömiä symboleita voi tässä vaiheessa poistaa tai piilottaa.
-
-> [!TIP]
-> Käytännössä voi myös käyttää OMAP:n "Etsi ..." -toimintoa ja hakea symbolityyppi kerrallaan kaikki tässä vaiheessa purppuralla
-> kuvatut lopulliseen karttaan halutut objektit ja muuttaa ne OOM:n "Vaihda symbolia" -toiminnolla halutuksi suunnistuskarta symboliksi.
-> Vaikka erilaisia symboleja on varsin paljon, on työ silti varsin kohtuullinen (ehkä kehitän tähän jossain kohtaa jotakin...).
-
-### Laserpistepilven valmistelu ja tuonti
-
-Jos pistepilvitiedostoja on useita, yhdistetään ne:
-
-```
-> pdal merge data\source\lidar\M4211E4.laz data\source\lidar\M4211F3.laz data\tmp\merged.laz
-```
-
-Jos tiedostoja on vain yksi, käytä sen polkua seuraavassa komennossa
-`data\tmp\merged.laz`-tiedoston sijasta.
-
-Kartan korkeuskuvauksen kannalta vain maanpintaa kuvaavat "ground", eli "class 2" -pisteet
-tarvitaan. Muut, esimerkiksi kasvillisuutta tai vesistöjä kuvaavat pisteet suodatetaan pois:
-
-```
-> pdal translate -i data\tmp\merged.laz -o data\tmp\merged_ground.laz ^
-			-f range --filters.range.limits="Classification[2:2]"
-```
-
-Pistepilviaineiston rajaaminen kattamaan vain tarvittava alue edellyttää rajausta 
-*WKT* (Well Known Text) -muodossa:
-
-```
-> ogrinfo data\output\boundary.gpkg boundary -q -nomd | findstr POLYGON > data\tmp\boundary.wkt
-> set /p boundary=<data\tmp\boundary.wkt
-```
-(Rajauksen pitää olla alle 1024 merkkiä! Rajaukseen käytetyn tason nimi on tässä `boundary`.)
- 
-Tämän jälkeen tarvittava materiaali voidaan rajata:
-
-```
-> pdal translate -i data\tmp\merged_ground.laz -o data\tmp\ground.laz ^
-			-f crop --filters.crop.polygon="%boundary%"
-```
-(pdal ei salli skandimerkistön käyttöä tiedoston nimissä!)
-
-Seuraavaksi rajausta, maanpitaa kuvaavasta pistepilvestä tehdään *DEM* (Digital Elevation Model):
-
-```
-> pdal translate -i data\tmp\ground.laz -o data\tmp\dem.tif ^
-			-w gdal --writers.gdal.resolution=0.2 --writers.gdal.radius=3 ^
-			--writers.gdal.window_size=1 --writers.gdal.output_type="idw"
-```
-
-Lopuksi DEM muutetaan käyräviivaksi (puolen metrin käyrävälein):
-
-```
-> gdal_contour -i 0.5 -a "elev" data\tmp\dem.tif data\output\contours.gpkg
-```
-
-> [!TIP]
-> MML:n uudella 5p/m<sup>2</sup> -materiaalilla voi olla mielekästä tehdä kaksi DEM-mallia: toinen kartalle
-> tulevien käyrien kuvaamiseen (kts. ohjeet jatkossa) ja toinen pohja-aineistoksi maastotyössä, esim. kivien,
-> jyrkänteiden ja pienten maaston muotojen kuvaamiseen.
->
-> Käyrien kuvaamiseen karkeampi:
-> ```
-> > pdal translate -i data\tmp\ground.laz -o data\tmp\dem.tif ^
->			  -w gdal --writers.gdal.resolution=1.0 --writers.gdal.radius=3.0 ^
-> 			  --writers.gdal.window_size=1 --writers.gdal.output_type="idw"
-> ```
->
-> Pohja-aineistoksi tarkempi:
-> ```
-> > pdal translate -i data\tmp\ground.laz -o data\tmp\dem_dense.tif ^
-> 			  -w gdal --writers.gdal.resolution=0.2 --writers.gdal.radius=1.0 ^
->			  --writers.gdal.window_size=0 --writers.gdal.output_type="idw"
-> > gdal_contour -i 0.5 -a "elev" data\tmp\dem_dense.tif data\tmp\contours_dense.gpkg
-> ```
-> 
-> Varsinkin MML:n tarkemmalla laseraineistolla voi kannattaa tehdä myös käyristä tarkempi
-> kuvatiedosto, jota on helpompi käyttää tausta-aineistona:
-> ```
-> > gdal_rasterize -of GTiff -ot Byte -tr 0.5 0.5 ^
-> 			  -init 0 -init 0 -init 0 -init 0 ^
->			  -burn 0 -burn 0 -burn 0 -burn 255 ^
-> 			  -co PHOTOMETRIC=RGB -co ALPHA=YES -co COMPRESS=DEFLATE ^
-> 			  data\tmp\contours_dense.gpkg data\output\contours_dense.tif
-> ```
->
-> DEM-mallista voi tuottaa myös rinnevarjostuskuvan (multidirectional - varjostus useasta suunnasta):
-> ```
-> > gdaldem hillshade data\tmp\dem_dense.tif data\output\hillshade.tif -multidirectional -co compress=JPEG
-> ```
-> 
-> ja niin ikään hyödyllisen TRI (Terrain Roughiness Index) -kuvan:
-> ```
-> > gdaldem TRI data\tmp\dem_dense.tif data\tmp\tri-data.tif -co compress=DEFLATE -co predictor=2
-> > gdal_translate -scale 0 0.4 -ot Byte data\tmp\tri-data.tif data\output\tri.tif -co compress=JPEG
-> ```
-
-Syntynyt `data\output\contours.gpkg` sisältää korkeuskäyrät puolen metrin käyrävälillä.
-
-Lopputulos `data\output\contours.gpkg` voidaan lisätä OOM -karttaan "Tuo" -toiminnolla. Tuonnin jälkeen OOM:n "Tag Editor" -ikkunassa
-näkee kulloinkin valittuna olevan, tässä vaiheessa purppuralla viivalla kuvatun käyrän korkeuden merenpinnasta "elev" -attribuutissa.
-
-Tämän jälkeen:
-* Päätetään johtokäyrien taso. Kuvausohjeen mukaan johtokäyrä -symbolilla tulee kuvata korkeuskäyrä _"merkittävien rinteiden puolestavälistä"_.
-* Valitaan johtokäyriksi muutettavat symbolit "Etsi..." -ikkunassa hakemalla symboleita, joissa attribuutti "elev" on valittu korkeustaso ("Etsi kaikki"). Kun ko. symbolit on valittuna, valitaan symboli-ikkunasta haluttu symboli ja painetaan "vaihda symboli" -nappia.
-* ... toistetaan kaikille johtokäyrä, korkeuskäyrä ja apukäyrä -tasoille
-
-![OOM](images/OOM.png)
-
-... ja koko kartta edellä kuvattujen mekaanisten vaiheiden jäljiltä:
-[Kaitajarvi](https://github.com/jjojala/mapping/raw/master/images/Kaitajarvi_raw.pdf)
-
-### Kasvillisuuden ja avointen alueiden pohjakuvat
-
-Alkuperäisestä luokitellusta pistepilvestä voi tehdä maastotyötä varten alustavat vihreän
-kasvillisuuden ja avoimien alueiden taustakuvat. Nämä ovat **tutkittavia ehdotuksia**, eivät
-valmiita ISOM-symboleita: esimerkiksi hakkuu, tie, pelto, rakennus tai vesi voi vaatia
-eri tulkinnan. Vertaa kuvia MapAntiin, ortokuvaan, väärävärikuvaan ja maastotietokantaan
-sekä tarkista kohteet maastossa.
-
-Tarvitset sekä **alkuperäiset, kaikkia pisteluokkia sisältävät** LAS/LAZ-tiedostot että edellä
-tuotetun maanpinnan mallin `data\tmp\dem.tif`. Älä käytä tässä syötteenä pelkkiä luokan 2 pisteitä
-sisältävää `ground.laz`-tiedostoa. Pistepilven ja DEM:n vaakakoordinaatiston tulee olla
-EPSG:3067; myös sen sisältävä yhdistelmäkoordinaatisto hyväksytään.
-Mallin on katettava kartoitettava alue; sen NoData-alueilla tulosta ei lasketa.
-
-Aja seuraavat komennot aktivoidussa Miniforge Promptissa.
-
-Muunna jo valmisteltu `data\output\boundary.gpkg` WGS84-koordinaatiston GeoJSON-tiedostoksi.
-Käsittele alkuperäiset pistepilvitiedostot:
-
-```
-> ogr2ogr -f GeoJSON -t_srs EPSG:4326 data\tmp\boundary.geojson data\output\boundary.gpkg boundary
-> python utils\vegetation.py --boundary data\tmp\boundary.geojson --dem data\tmp\dem.tif ^
-    --output data\output --temp data\tmp data\source\lidar\M4211E4.laz data\source\lidar\M4211F3.laz
-```
-
-Korvaa tiedostonimet omilla aineistoillasi; tiedostoja voi olla yksi tai useita. Jos olet jo
-yhdistänyt **kaikki** pisteluokat tiedostoon `data\tmp\merged.laz`, voit käyttää sitä niiden sijasta.
-Älä anna samaa aineistoa kahteen kertaan. Jos LAS-tiedostosta puuttuu koordinaatistotieto,
-komento pysähtyy. Varmista tällöin ensin aineiston koordinaatisto; vain jos se todella on
-EPSG:3067, lisää komentoon `--assume-epsg3067`. Ohjelma ei ylikirjoita olemassa olevia
-tulostiedostoja: käytä uusia tulos- ja välituloshakemistoja seuraaville kokeiluille.
-Molempien hakemistojen on oltava olemassa ja eri hakemistoja. `--temp` on pakollinen.
-
-Lopputuloksina syntyvät georeferoidut GeoTIFF-tiedostot kansioon `data\output`:
-
-* `vegetation_green.tif`: kolme alustavaa vihreän voimakkuutta läpinäkyvällä taustalla.
-* `vegetation_open.tif`: keltaiset avoimen alueen ehdokkaat läpinäkyvällä taustalla. Keltainen
-  ei erottele avointa ja puoliavointa eikä tunnista suoraan ISOM:n symbolia.
-Välitulokset hakemistossa `data\tmp`:
-
-* `vegetation_ratio.tif` ja `canopy_ratio.tif`: jatkuvat suhdeluvut raja-arvojen arviointia varten.
-* `vegetation_counts.tif`: pisteiden määrät (kaikki käytetyt, ylärajan alapuolella,
-  juoksukorkeudella, ylärajalla tai ylempänä, maanpinta, rakennus/vesi) ruuduittain.
-
-Lisää kaksi ensimmäistä OOM:ään **taustakuvina**. Läpinäkyvä ruutu ei tarkoita automaattisesti
-avointa tai hyväkulkuista aluetta: se voi olla myös epävarma tai luokittelematon. Jatkuvissa
-suhdelukutiedostoissa epävarma ruutu on NoData.
-
-Oletuksena alue jaetaan 3 × 3 metrin ruutuihin. Pisteen korkeus saadaan vähentämällä sen
-korkeudesta kohdalle osuvan DEM-pikselin korkeus; maanpintaluokan korkeus asetetaan nollaksi.
-Vihreyden suhdeluku on Karttapullauttimen perusperiaatteen mukainen **A/B**: A on 0,8–2,7 m:n
-juoksukorkeudelle osuvien pisteiden määrä ja B kaikkien alle 2,7 m:n pisteiden määrä.
-Yläraja ei kuulu kumpaankaan joukkoon. Mukaan otetaan luokittelemattomat sekä maanpinta- ja
-kasvillisuusluokat (1–5); withheld-pisteet jätetään pois. Ruutu tarvitsee vähintään viisi B-pistettä,
-ja rakennus- tai vesiluokan piste tekee ruudusta epävarman.
-
-Oletusrajat vihreille ovat 0,2, 0,4 ja 0,6. Avoimen alueen ehdokkaassa pitää lisäksi olla
-maanpintapiste, vihreyden suhdeluvun enintään 0,1 ja ylärajalla tai sen yläpuolella olevien
-pisteiden osuuden kaikista käytetyistä pisteistä enintään 0,1. Tämä latvusosuus on vain
-laserpalautteiden **likimääräinen indikaattori**, ei suora latvuspeittoprosentti. Luokittelemattomat
-rakennukset, tiet ja vedet voivat edelleen tulla mukaan.
-
-Nämä raja-arvot ovat kokeilun lähtöarvoja, **eivät kalibroituja ISOM-rajoja**. Tarkista tulokset
-muutamalla tutulla alueella ja säädä esimerkiksi seuraavasti:
-
-```
-> mkdir data\output\vegetation2
-> mkdir data\tmp\vegetation2
-> python utils\vegetation.py --boundary data\tmp\boundary.geojson --dem data\tmp\dem.tif ^
-    --output data\output\vegetation2 --temp data\tmp\vegetation2 --green-thresholds 0.15 0.35 0.55 ^
-    --open-green-max 0.1 --open-canopy-max 0.15 data\tmp\merged.laz
-```
-
-Jos yhdistettyä pistepilveä ei ole, korvaa viimeinen polku alkuperäisen pistepilven
-polulla tai usean alkuperäisen tiedoston poluilla.
-
-Muut asetukset näkee komennolla
-`python utils\vegetation.py --help`. Toteutus ei vielä sisällä Karttapullauttimen latvuskorkeus-,
-taimikko- tai yksittäispalautepainotuksia; se ei siten pyri tuottamaan samaa kuvaa.
-Pisteet luetaan paloissa, mutta DEM ja ruudukoiden laskurit ovat muistissa. Laajoilla alueilla
-voi tarvita enemmän muistia. Varmista myös, että DEM:n ja rajauksen lähellä on riittävästi
-maapisteitä: huono maastomalli vääristää kasvillisuuden korkeusluokitusta.
+Vaiheet voi suorittaa myös erikseen [käsittelyohjeen](MANUAL.md) komennoilla.
 
 ## Entä sitten?
 

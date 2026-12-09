@@ -314,6 +314,77 @@ class Vegetation(Merged):
         return [outdir / path.name for path in ctx.outputs[:2]] + [tempdir / path.name for path in ctx.outputs[2:]]
 
 
+class Experimental(Operation):
+    @classmethod
+    def code_dependencies(cls):
+        return [Path(__file__).with_name(name).resolve() for name in ("experimental.py", "vegetation.py")]
+
+    @classmethod
+    def boundary_geojson(cls, ctx):
+        path = ctx.stage / "boundary.geojson"
+        ctx.run_command(["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:4326",
+                         path, ctx.dependencies["boundary"][0], "boundary"])
+        return path
+
+
+class Tpi(Experimental):
+    @classmethod
+    def run(cls, ctx):
+        import experimental
+        boundary = cls.boundary_geojson(ctx)
+        ctx.run_command(["gdalwarp", "-r", "average", "-tr", "1", "1", "-t_srs", "EPSG:3067",
+                         "-co", "COMPRESS=DEFLATE", ctx.dependencies["dem_dense"][0], ctx.outputs[1]])
+        ctx.run_command(["gdaldem", "TPI", ctx.outputs[1], ctx.outputs[2], "-co", "COMPRESS=DEFLATE"])
+        experimental.render_tpi(ctx.outputs[2], boundary, ctx.outputs[0])
+        return ctx.outputs
+
+
+class GroundDensity(Experimental):
+    @classmethod
+    def run(cls, ctx):
+        import experimental
+        experimental.ground_density(ctx.dependencies["vegetation"][4], cls.boundary_geojson(ctx),
+                                    *ctx.outputs)
+        return ctx.outputs
+
+
+class PointExperiment(Experimental):
+    mode = ""
+
+    @classmethod
+    def configure(cls, parser):
+        parser.add_argument("--assume-epsg3067", action=argparse.BooleanOptionalAction, default=None)
+
+    @classmethod
+    def settings(cls, saved, legacy, overrides):
+        return {"assume_epsg3067": overrides.get("assume_epsg3067", saved.get("assume_epsg3067", False))}
+
+    @classmethod
+    def run(cls, ctx):
+        import experimental
+        experimental.point_product(cls.mode, ctx.dependencies["vegetation"][4], cls.boundary_geojson(ctx),
+                                   ctx.dependencies["dem_dense"][0], ctx.dependencies["merged"][0],
+                                   *ctx.outputs, assume_crs=ctx.settings["assume_epsg3067"])
+        return ctx.outputs
+
+
+class VegetationHeight(PointExperiment):
+    mode = "vegetation_height"
+
+
+class GroundIntensity(PointExperiment):
+    mode = "ground_intensity"
+
+
+class FlowAccumulation(Experimental):
+    @classmethod
+    def run(cls, ctx):
+        import experimental
+        experimental.flow(ctx.dependencies["vegetation"][4], cls.boundary_geojson(ctx),
+                          ctx.dependencies["dem_dense"][0], *ctx.outputs)
+        return ctx.outputs
+
+
 class Raster(Indexed):
     folder = ""
 

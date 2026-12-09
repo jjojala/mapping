@@ -22,7 +22,7 @@ Usean aineistotiedoston yhdistämisen testaamiseksi tarvitaan vähintään kaksi
 pistepilveä sekä kaksi vierekkäistä ortokuvaa ja väärävärikuvaa. Rajauksen on hyvä ulottua
 niiden saumojen yli. Tiedostonimet voivat poiketa valmisteluohjeen esimerkeistä.
 Automaattinen työnkulku hyväksyy myös alkuperäiset ZIP-paketit ja luokittelee
-aineistot vuorovaikutteisesti. Taulukon kansiot ovat tarpeen alla olevan ohjeen
+aineistot vuorovaikutteisesti. Taulukon kansiot ovat tarpeen [käsittelyohjeen](../../../MANUAL.md)
 käsin ajettavissa komentoesimerkeissä, eivät automaattisessa työnkulussa.
 
 DEM, korkeuskäyrät ja muut testauksen tuotokset luodaan lähtöaineistoista, eikä niitä tarvitse

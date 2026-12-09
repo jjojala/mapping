@@ -336,6 +336,7 @@ class WorkflowGeospatialTest(unittest.TestCase):
             elevation = 100.0 + (x - 500000) * 0.3
             cloud.z = np.concatenate((elevation, elevation + 1.0))
             cloud.classification = np.concatenate((np.full(len(x), 2), np.full(len(x), 3)))
+            cloud.intensity = np.tile(np.arange(len(x), dtype=np.uint16) + 10, 2)
             cloud.write(lidar_dir / "input.laz")
 
             def run(*options):
@@ -373,6 +374,31 @@ class WorkflowGeospatialTest(unittest.TestCase):
             with rasterio.open(data / "output" / "vegetation_green.tif") as image:
                 self.assertAlmostEqual(image.res[0], 4)
             self.assertIn("vegetation: up to date", run())
+
+            experimental_targets = ["tpi", "ground_density", "vegetation_height",
+                                    "ground_intensity", "flow_accumulation"]
+            command = [sys.executable, str(SCRIPT), "--data", str(data), *experimental_targets]
+            result = subprocess.run(command, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            from rasterio.enums import ColorInterp
+            for target in experimental_targets:
+                with rasterio.open(data / workflow.RULES[target].outputs[0]) as image:
+                    self.assertEqual(image.colorinterp[3], ColorInterp.alpha)
+                    self.assertEqual(image.crs.to_epsg(), 3067)
+                self.assertTrue((data / workflow.RULES[target].outputs[1]).is_file())
+            again = subprocess.run(command, text=True, capture_output=True)
+            self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+            for target in experimental_targets:
+                self.assertIn(target + ": up to date", again.stdout)
+            changed = subprocess.run([sys.executable, str(SCRIPT), "--data", str(data),
+                                      "vegetation", "--cell-size", "3", *experimental_targets],
+                                     text=True, capture_output=True)
+            self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+            self.assertIn("tpi: up to date", changed.stdout)
+            for target in experimental_targets[1:]:
+                self.assertIn(target + ": done", changed.stdout)
+            with rasterio.open(data / "output" / "ground_density.tif") as image:
+                self.assertAlmostEqual(image.res[0], 3)
 
             from osgeo import gdal, ogr, osr
 
