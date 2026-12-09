@@ -4,11 +4,26 @@ Tähän on koottu LiDAR-aineistosta tehtyjen kokeilujen käsittely, merkitys ja
 jatkoideat. Kuvat ovat **maastossa tarkistettavia ehdotuksia**, eivät valmiita
 suunnistuskartan symboleita. Raja-arvoja ei ole kalibroitu.
 
-Kokeilukuvia ei ole vielä liitetty [työnkulkuohjaimeen](README.md#automaattinen-työnkulku).
-Alla ovat toteutuneet käsittelyvaiheet ja parametrit; TPI:n numeeriselle
-välitulokselle on myös komentoesimerkki. Muiden kuvien tuottaminen uudelleen
-edellyttää kuvattujen laskenta- ja väritysvaiheiden toteuttamista: kokeilussa
-käytetty kertakäyttöinen Python-skripti ei ole osa repositoriota.
+Kokeilukuvat tuotetaan [työnkulkuohjaimella](README.md#automaattinen-työnkulku)
+esimerkiksi näin:
+
+```bat
+python utils\workflow.py tpi ground_density vegetation_height ground_intensity flow_accumulation
+```
+
+Työnkulku tuottaa tarvittavat riippuvuudet automaattisesti ja suojaa valmiit
+tiedostot kuten muutkin targetit. Kunkin kuvan numeerinen välitulos tallennetaan
+`data\tmp`-kansioon. TPI:n lisäksi muut tuotteet käyttävät `vegetation`-targetin
+ruudukkoa ja laskentatulosta; sen asetukset ja tarvittavat lähdeaineistot
+vaikuttavat siten myös näihin tuotteisiin. Esimerkiksi `vegetation --cell-size 4`
+muuttaa ruutukokoa, jolloin maanpistetiheys lasketaan vastaavalla ruutupinta-alalla
+ja virtauskertymän ruutujen pinta-alat muuttuvat. Virtauskertymän värirajat
+pysyvät ruutumäärinä (100, 300 ja 1000).
+
+Pistepilveltä vaaditaan EPSG:3067-koordinaatisto. Jos se puuttuu ja aineiston
+koordinaatisto tunnetaan, poikkeuksen voi sallia erikseen esimerkiksi asetuksella
+`vegetation_height --assume-epsg3067`. Sama asetus voi olla tarpeen myös
+`vegetation`-riippuvuudelle ja `ground_intensity`-targetille.
 
 ## Lähtöaineisto ja yhteiset valinnat
 
@@ -32,6 +47,8 @@ yksityiskohtien erotuskykyä.
 Kokeilun valmiit kuvat ovat paikallisesti `tests/data/output/lidar_kokeilu_korjattu`
 ja numeeriset välitulokset `tests/data/tmp/lidar_kokeilu_v2`. `tests/data` on
 Gitin ulkopuolella, joten kyseiset aineistot eivät sisälly repositorioon.
+Alla mainitut kokeilutiedostojen nimet kuvaavat näitä aiemmin tuotettuja
+tiedostoja; niitä ei nimetä automaattisesti uudelleen.
 Lähtö- ja tulosaineistojen käyttö- ja julkaisuoikeudet on varmistettava erikseen.
 
 Kuvat on tarkoitettu OOM:ään georeferoituina, läpinäkyvinä EPSG:3067-GeoTIFF-
@@ -52,19 +69,19 @@ virtauskertymän ja maanpisteiden vähäisyyden osalta.
 
 ### TPI: suhteellinen maaston korkeus
 
-**Tuotos:** `TPI_1m_kokeilu.tif`.
+**Target:** `tpi`. **Tuotos:** `data\output\tpi.tif`.
 
 0,2 m DEM keskiarvoistettiin ensin 1 m:n ruutuihin. `gdaldem TPI` vertaa
 ruudun korkeutta sen välittömiin naapuriruutuihin. Numeerinen TPI laskettiin
 seuraavasti aktivoidussa Miniforge Promptissa repositorion juuresta;
-esimerkkien `kokeilu`-hakemisto on luotava ensin:
+esimerkkien `experiment`-hakemisto on luotava ensin:
 
 ```bat
-mkdir tests\data\tmp\kokeilu
+mkdir tests\data\tmp\experiment
 gdalwarp -r average -tr 1 1 -t_srs EPSG:3067 -co COMPRESS=DEFLATE ^
-  tests\data\tmp\dem_dense.tif tests\data\tmp\kokeilu\dem_1m.tif
-gdaldem TPI tests\data\tmp\kokeilu\dem_1m.tif ^
-  tests\data\tmp\kokeilu\tpi_1m.tif -co COMPRESS=DEFLATE
+  tests\data\tmp\dem_dense.tif tests\data\tmp\experiment\dem_1m.tif
+gdaldem TPI tests\data\tmp\experiment\dem_1m.tif ^
+  tests\data\tmp\experiment\tpi_1m.tif -co COMPRESS=DEFLATE
 ```
 
 Kokeilussa numeerinen kuva maskattiin rajaukseen ja muunnettiin RGBA-kuvaksi.
@@ -83,12 +100,12 @@ automaattinen tunnistin.
 
 ### Maanpisteiden vähäisyys
 
-**Tuotos:** `Maanpisteiden_vahaisyys_kokeilu.tif`.
+**Target:** `ground_density`. **Tuotos:** `data\output\ground_density.tif`.
 
 Käytettiin kasvillisuuslaskennan 3 × 3 m ruudukon maanpistelaskuria,
 `vegetation_counts.tif`-tiedoston viidettä kaistaa. Kunkin ruudun pistemäärä
 jaettiin yhdeksällä; numeerinen tulos tallennettiin välitulokseen
-`maanpisteet_per_m2.tif`. Ruudut maskattiin rajauksen ulkopuolelta.
+`data\tmp\ground_density_numeric.tif`. Ruudut maskataan rajauksen ulkopuolelta.
 
 Kuva on punavioletti `(220, 30, 180)` seuraavilla peittävyyksillä:
 
@@ -111,7 +128,7 @@ eikä osoita varmasti tiheää tai hidaskulkuista maastoa.
 
 ### Kasvillisuuden korkeus
 
-**Tuotos:** `Kasvillisuuden_korkeus_kokeilu.tif`.
+**Target:** `vegetation_height`. **Tuotos:** `data\output\vegetation_height.tif`.
 
 Alkuperäisen yhdistetyn pistepilven pisteen korkeudesta vähennettiin sitä
 vastaavan 0,2 m DEM-pikselin korkeus. Ruudukossa käytettiin samoja 3 × 3 m
@@ -119,7 +136,7 @@ ruutuja kuin kasvillisuuslaskennassa. Ruudun arvoksi valittiin suurin
 kelvollinen 0–50 m:n suhteellinen korkeus luokkien 1, 3, 4 ja 5 pisteistä.
 Withheld-pisteet jätettiin pois; rajauksen ulkopuoli, DEM:n NoData ja
 ruudut, joissa rakennus- tai vesipistelaskuri oli positiivinen, maskattiin.
-Numeerinen välitulos on `kasvillisuus_max_korkeus_m.tif`.
+Numeerinen välitulos on `data\tmp\vegetation_height_numeric.tif`.
 
 | Suurin korkeus | Väri | Alfa |
 |---:|---|---:|
@@ -138,13 +155,13 @@ Korkeuskuvaa voi verrata vääräväri- ja ortokuviin sekä jo olemassa oleviin
 
 ### Maanpisteiden intensiteetti
 
-**Tuotos:** `Maanpisteiden_intensiteetti_kokeilu.tif`.
+**Target:** `ground_intensity`. **Tuotos:** `data\output\ground_intensity.tif`.
 
 Yhdistetystä pistepilvestä laskettiin luokan 2 ei-withheld-pisteiden
 intensiteetin keskiarvo kussakin 3 × 3 m ruudussa. Käytettiin vain rajauksen
 sisäpuolisia ruutuja, joissa oli vähintään kolme tällaista pistettä ja jotka
 sijaitsivat DEM:n rasterialueella. Numeerinen välitulos on
-`maanpiste_intensiteetti_keskiarvo.tif`.
+`data\tmp\ground_intensity_numeric.tif`.
 
 Näyttökuvan harmaasävy skaalattiin kelvollisten ruutukeskiarvojen 2. ja 98.
 persentiilin välille, ääriarvot leikattiin ja alfa-kanavan arvoksi asetettiin
@@ -156,7 +173,7 @@ pidä tulkita suoraan vertailukelpoisiksi.
 
 ### Virtauskertymä
 
-**Tuotos:** `Virtauskertyma_3m_kokeilu.tif`.
+**Target:** `flow_accumulation`. **Tuotos:** `data\output\flow_accumulation.tif`.
 
 0,2 m DEM keskiarvoistettiin kasvillisuuslaskennan 3 × 3 m ruudukkoon
 ja maskattiin rajauksella. Kokeellisessa Python-laskennassa:
@@ -168,7 +185,7 @@ ja maskattiin rajauksella. Kokeellisessa Python-laskennassa:
    virtausverkkoon ei synny syklejä.
 4. Jokainen kelvollinen ruutu kerrytti itse yhden ruudun sekä sille
    ylävirrasta ohjatut ruudut. Tulos tallennettiin välitulokseen
-   `virtauskertyma_3m_solua.tif`.
+   `data\tmp\flow_accumulation_numeric.tif`.
 
 Kuva väritettiin siniseksi `(0, 90, 245)`:
 

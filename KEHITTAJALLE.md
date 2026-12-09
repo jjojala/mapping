@@ -33,15 +33,16 @@ käsiteltävät tulokset OOM:ssä Windowsin kautta.
 
 ## Pohja-aineiston valmistelun komennot WSL:ssä
 
-[Pohja-aineiston valmisteluohjeen](README.md) komennot ovat Windowsin `cmd`-syntaksia, eivät suoraan
+[Pääohjeen](README.md) ja [yksittäisten käsittelyvaiheiden](MANUAL.md) komennot
+ovat Windowsin `cmd`-syntaksia, eivät suoraan
 WSL-komentoja: vaihda poluissa `\` merkiksi `/` ja rivin lopun `^` merkiksi `\`. Esimerkiksi
 rajauksen lukeminen ja PDAL-rajaus tehdään Bashissa näin projektikansiossa:
 
 ```bash
-ogrinfo data/output/rajaus.gpkg rajaus -q -nomd | grep POLYGON > data/tmp/rajaus.wkt
-IFS= read -r rajaus < data/tmp/rajaus.wkt
+ogrinfo data/output/boundary.gpkg boundary -q -nomd | grep POLYGON > data/tmp/boundary.wkt
+IFS= read -r boundary < data/tmp/boundary.wkt
 pdal translate -i data/tmp/merged_ground.laz -o data/tmp/ground.laz \
-    -f crop --filters.crop.polygon="$rajaus"
+    -f crop --filters.crop.polygon="$boundary"
 ```
 
 Repositorion juuresta testiaineistoilla ajettaessa korvaa `data/` polulla `tests/data/`.
@@ -61,3 +62,33 @@ Molemmat kansiot jätetään Gitin ulkopuolelle ja luodaan tarvittaessa itse tai
 Ohitussäännöt eivät poista Gitin jo seuraamia tiedostoja versiohallinnasta.
 Nykyiset automaattiset kasvillisuustestit käyttävät väliaikaisia tiedostoja eivätkä edellytä
 näitä kansioita.
+
+## Työnkulun laajentaminen
+
+[`utils/workflow.py`](utils/workflow.py) sisältää sääntötaulukon, riippuvuuksien
+suoritusjärjestyksen, asetusten tallennuksen, ajantasaisuustarkistukset ja
+tuotosten suojauksen. Kartta-aineistojen käsittelyrutiinit ovat erillisessä
+[`utils/mapping_tasks.py`](utils/mapping_tasks.py)-kirjastossa. Lisää uusi
+rutiini kirjastoon ja viittaa siihen työnkulun `RULES`-taulukossa yhdessä
+riippuvuuksien ja tulospolkujen kanssa.
+
+Lähteiden tunnistus, ZIP-välimuisti ja käyttäjän luokitteluindeksi ovat
+[`utils/source_catalog.py`](utils/source_catalog.py)-moduulissa. `classify`
+on aina suoritettava vuorovaikutteinen vaihe; aineistoja käyttävät rutiinit
+lukevat indeksistä vain oman lajinsa ja sisällyttävät valintansa
+ajantasaisuustarkistukseen.
+
+Rutiini määrittelee targetin komentoriviasetukset `configure`-metodissa ja
+muodostaa sekä tarkistaa pysyvät asetuksensa `settings`-metodissa.
+`inputs` palauttaa lähtötiedostot ja `code_dependencies` tarvittaessa muut
+koodiriippuvuudet. `run` saa kontekstin, jossa ovat yhteiset asetukset
+(`common`), lähdetiedostot, riippuvuuksien tulospolut, väliaikainen työkansio,
+asetukset ja odotettujen tulosten väliaikaiset polut. Se palauttaa tuotetut
+tiedostopolut samassa järjestyksessä kuin säännön tulokset. Varsinaisiin
+tulospolkuihin ei kirjoiteta suoraan.
+
+Etenemisviesteihin käytetään `context.report(viesti)`-kutsua ja ulkoisiin
+komentoihin `context.run_command(komento)`-kutsua. Jälkimmäinen näyttää
+komennon tulosteen ja ilmoittaa pitkän ajon kuluneen ajan. Ohjain tarkistaa
+lähtötiedostojen ja koodin muutokset sekä huolehtii valmiiden tuotosten
+siirtämisestä ja virhetilanteista.

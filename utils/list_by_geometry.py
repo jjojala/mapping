@@ -13,7 +13,7 @@ def load_polygon(poly_path: pathlib.Path):
     gdf = gpd.read_file(poly_path)
     gdf = gdf[gdf.geometry.notnull()]
     if gdf.empty:
-        raise ValueError(f"{poly_path}: ei kelvollisia geometrioita")
+        raise ValueError(f"{poly_path}: no valid geometries")
     return union_all(gdf.geometry)
 
 def bbox_intersects_selection(index_df: pd.DataFrame, poly_bounds):
@@ -36,7 +36,7 @@ def main(index_csv, polygon_file):
     df = pd.read_csv(index_csv)
     required = {"file", "min_x", "max_x", "min_y", "max_y"}
     if not required.issubset(df.columns):
-        raise ValueError(f"index.csv tulee sisältää sarakkeet: {required}")
+        raise ValueError(f"index.csv must contain columns: {required}")
 
     candidates = bbox_intersects_selection(df, poly_bounds)
     for p in candidates:
@@ -45,6 +45,6 @@ def main(index_csv, polygon_file):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Käyttö: python crop_by_geometry.py <index.csv> <rajaus.gpkg|geojson>")
+        print("Usage: python list_by_geometry.py <index.csv> <boundary.gpkg|geojson>")
         sys.exit(1)
     main(sys.argv[1], sys.argv[2])
