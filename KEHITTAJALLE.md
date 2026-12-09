@@ -61,3 +61,27 @@ Molemmat kansiot jätetään Gitin ulkopuolelle ja luodaan tarvittaessa itse tai
 Ohitussäännöt eivät poista Gitin jo seuraamia tiedostoja versiohallinnasta.
 Nykyiset automaattiset kasvillisuustestit käyttävät väliaikaisia tiedostoja eivätkä edellytä
 näitä kansioita.
+
+## Työnkulun laajentaminen
+
+[`utils/workflow.py`](utils/workflow.py) sisältää sääntötaulukon, riippuvuuksien
+suoritusjärjestyksen, asetusten tallennuksen, ajantasaisuustarkistukset ja
+tuotosten suojauksen. Kartta-aineistojen käsittelyrutiinit ovat erillisessä
+[`utils/mapping_tasks.py`](utils/mapping_tasks.py)-kirjastossa. Lisää uusi
+rutiini kirjastoon ja viittaa siihen työnkulun `RULES`-taulukossa yhdessä
+riippuvuuksien ja tulospolkujen kanssa.
+
+Rutiini määrittelee targetin komentoriviasetukset `configure`-metodissa ja
+muodostaa sekä tarkistaa pysyvät asetuksensa `settings`-metodissa.
+`inputs` palauttaa lähtötiedostot ja `code_dependencies` tarvittaessa muut
+koodiriippuvuudet. `run` saa kontekstin, jossa ovat yhteiset asetukset
+(`common`), lähdetiedostot, riippuvuuksien tulospolut, väliaikainen työkansio,
+asetukset ja odotettujen tulosten väliaikaiset polut. Se palauttaa tuotetut
+tiedostopolut samassa järjestyksessä kuin säännön tulokset. Varsinaisiin
+tulospolkuihin ei kirjoiteta suoraan.
+
+Etenemisviesteihin käytetään `context.report(viesti)`-kutsua ja ulkoisiin
+komentoihin `context.run_command(komento)`-kutsua. Jälkimmäinen näyttää
+komennon tulosteen ja ilmoittaa pitkän ajon kuluneen ajan. Ohjain tarkistaa
+lähtötiedostojen ja koodin muutokset sekä huolehtii valmiiden tuotosten
+siirtämisestä ja virhetilanteista.

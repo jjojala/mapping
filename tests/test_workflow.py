@@ -1,4 +1,5 @@
 import contextlib
+import argparse
 import importlib.util
 import io
 import json
@@ -17,6 +18,7 @@ from rasterio.warp import transform_geom
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "utils" / "workflow.py"
+sys.path.insert(0, str(SCRIPT.parent))
 spec = importlib.util.spec_from_file_location("workflow", SCRIPT)
 workflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(workflow)
@@ -37,14 +39,20 @@ class WorkflowTest(unittest.TestCase):
 
     def generate(self, rule, data, stage, inputs, settings):
         self.generated.append(rule)
-        files = [stage / Path(name).name for name in workflow.OUTPUTS[rule]]
+        files = [stage / Path(name).name for name in workflow.RULES[rule].outputs]
         for path in files:
             path.write_text(f"{rule} {len(self.generated)}")
         return files
 
     def run_workflow(self, *args):
         argv = [str(SCRIPT), "--data", str(self.data), *args]
-        with mock.patch.object(sys, "argv", argv), mock.patch.object(workflow, "generate", self.generate):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(sys, "argv", argv))
+            for name, rule in workflow.RULES.items():
+                stack.enter_context(mock.patch.object(
+                    rule.operation, "run",
+                    side_effect=lambda ctx, name=name: self.generate(
+                        name, ctx.common.data, ctx.stage, ctx.inputs, ctx.settings)))
             with contextlib.redirect_stdout(io.StringIO()):
                 workflow.main()
 
@@ -63,8 +71,106 @@ class WorkflowTest(unittest.TestCase):
         self.run_workflow("vegetation")
         self.assertEqual(self.generated, [])
         self.assertEqual(json.loads(settings.read_text())["green_thresholds"], [0.15, 0.35, 0.55])
-        self.run_workflow("vegetation", "--dem-resolution", "1")
+        self.run_workflow("dem", "--resolution", "1", "vegetation")
         self.assertEqual(self.generated, ["dem", "vegetation"])
+
+    def test_multiple_target_options_are_scoped_and_dependencies_use_saved_settings(self):
+        self.run_workflow("dem", "--resolution", "1", "--radius", "2",
+                          "vegetation", "--cell-size", "4", "--open-green-max", "0.2")
+        state = self.data / "tmp" / ".workflow"
+        dem = json.loads((state / "dem.settings.json").read_text())
+        vegetation = json.loads((state / "vegetation.settings.json").read_text())
+        self.assertEqual(dem, {"resolution": 1.0, "radius": 2.0, "window": 1})
+        self.assertEqual(vegetation["cell_size"], 4)
+        self.assertEqual(vegetation["open_green_max"], 0.2)
+        self.generated.clear()
+        self.run_workflow("vegetation")
+        self.assertEqual(self.generated, [])
+        self.run_workflow("dem", "--radius", "1", "vegetation")
+        self.assertEqual(self.generated, ["dem", "vegetation"])
+        self.assertEqual(json.loads((state / "vegetation.settings.json").read_text()), vegetation)
+
+    def test_legacy_flat_and_target_settings_migrate(self):
+        state = self.data / "tmp" / ".workflow"
+        state.mkdir(parents=True)
+        workflow.write_json(state / "settings.json", {
+            "dem_resolution": 1.0, "dem_radius": 4.0, "dem_window": 2,
+            "dense_resolution": 0.3, "dense_radius": 0.8, "dense_window": 0,
+            "contour_interval": 1.0, "cell_size": 6.0,
+        })
+        workflow.write_json(state / "dem.settings.json",
+                            {"dem_resolution": 0.5, "dem_radius": 2.0, "dem_window": 3})
+        self.run_workflow("dem", "dem_dense", "contours", "contours_dense", "vegetation")
+        self.assertEqual(json.loads((state / "dem.settings.json").read_text()),
+                         {"resolution": 0.5, "radius": 2.0, "window": 3})
+        self.assertEqual(json.loads((state / "dem_dense.settings.json").read_text()),
+                         {"resolution": 0.3, "radius": 0.8, "window": 0})
+        self.assertEqual(json.loads((state / "contours.settings.json").read_text())["interval"], 1.0)
+        self.assertEqual(json.loads((state / "contours_dense.settings.json").read_text())["interval"], 1.0)
+        self.assertEqual(json.loads((state / "vegetation.settings.json").read_text())["cell_size"], 6.0)
+        self.generated.clear()
+        self.run_workflow("contours", "--interval", "0.25", "contours_dense")
+        self.assertEqual(self.generated, ["contours"])
+        self.assertEqual(json.loads((state / "contours_dense.settings.json").read_text())["interval"], 1.0)
+
+    def test_invalid_or_misplaced_options_fail_before_generation(self):
+        for args in (("vegetation", "--resolution", "1"),
+                     ("dem", "--resolution", "-1"),
+                     ("dem", "--radius", "1", "dem"),
+                     ("dem", "--resolution", "vegetation"),
+                     ("--resolution", "1", "dem")):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    self.run_workflow(*args)
+            self.assertEqual(self.generated, [])
+        self.assertFalse((self.data / "tmp").exists())
+
+    def test_target_help_displays_only_its_options(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaises(SystemExit) as result:
+                workflow.parse_args(["dem", "--help"])
+        self.assertEqual(result.exception.code, 0)
+        self.assertIn("--resolution", output.getvalue())
+        self.assertNotIn("--green-thresholds", output.getvalue())
+
+    def test_invalid_settings_do_not_update_any_settings_or_outputs(self):
+        self.run_workflow("dem", "vegetation")
+        state = self.data / "tmp" / ".workflow"
+        old = (state / "dem.settings.json").read_text()
+        self.generated.clear()
+        with self.assertRaisesRegex(ValueError, "heights must"):
+            self.run_workflow("dem", "--radius", "2", "vegetation", "--lower", "3", "--upper", "2")
+        self.assertEqual(self.generated, [])
+        self.assertEqual((state / "dem.settings.json").read_text(), old)
+
+    def test_common_parameters_and_reporting_available_to_operations(self):
+        rule = workflow.RULES["boundary"]
+        argv = [str(SCRIPT), "--data", str(self.data), "boundary"]
+        def run(ctx):
+            self.assertEqual(ctx.common.data, self.data)
+            ctx.report("operation progress")
+            return self.generate("boundary", ctx.common.data, ctx.stage, ctx.inputs, ctx.settings)
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(rule.operation, "run", side_effect=run):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                workflow.main()
+        self.assertIn("[1/1] boundary: operation progress", output.getvalue())
+
+    def test_common_setting_changes_invalidate_operation(self):
+        state = self.data / "tmp" / ".workflow"
+        state.mkdir(parents=True)
+        (self.data / "output").mkdir()
+        common = argparse.Namespace(data=self.data, example="first")
+        operation = workflow.RULES["boundary"].operation
+        def run(ctx):
+            return self.generate("boundary", ctx.common.data, ctx.stage, ctx.inputs, ctx.settings)
+        with mock.patch.object(operation, "run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+            workflow.execute(common, {"boundary": {}}, state)
+            self.generated.clear()
+            workflow.execute(common, {"boundary": {}}, state)
+            self.assertEqual(self.generated, [])
+            common.example = "second"
+            workflow.execute(common, {"boundary": {}}, state)
+        self.assertEqual(self.generated, ["boundary"])
 
     def test_modified_input_rebuilds_dependents(self):
         self.run_workflow("vegetation")
@@ -219,6 +325,19 @@ class WorkflowGeospatialTest(unittest.TestCase):
             self.assertIn("vegetation: done", third)
             self.assertEqual(dem.stat().st_mtime_ns, old_dem)
             self.assertIn("vegetation: up to date", run())
+            multi = subprocess.run(
+                [sys.executable, str(SCRIPT), "--data", str(data), "dem", "--resolution", "0.5",
+                 "vegetation", "--cell-size", "4"],
+                text=True, capture_output=True,
+            )
+            self.assertEqual(multi.returncode, 0, multi.stdout + multi.stderr)
+            self.assertIn("dem: done", multi.stdout)
+            self.assertIn("vegetation: done", multi.stdout)
+            with rasterio.open(dem) as image:
+                self.assertAlmostEqual(image.res[0], 0.5)
+            with rasterio.open(data / "output" / "vegetation_green.tif") as image:
+                self.assertAlmostEqual(image.res[0], 4)
+            self.assertIn("vegetation: up to date", run())
 
             from osgeo import gdal, ogr, osr
 
@@ -273,7 +392,7 @@ class WorkflowGeospatialTest(unittest.TestCase):
                                     text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for target in targets:
-                for output in workflow.OUTPUTS[target]:
+                for output in workflow.RULES[target].outputs:
                     self.assertTrue((data / output).is_file(), output)
             properties = ogr.Open(str(data / "output" / "Kiinteistorajat.gpkg"))
             self.assertEqual(properties.GetLayerByName("kiinteistorajat").GetFeatureCount(), 1)

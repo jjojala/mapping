@@ -190,27 +190,38 @@ Asetuksia voi muuttaa komentorivillä. Esimerkiksi:
 
 ```bat
 python utils\workflow.py vegetation --green-thresholds 0.15 0.35 0.55 --open-canopy-max 0.15
-python utils\workflow.py contours --dem-resolution 1 --dem-radius 3 --dem-window 1
+python utils\workflow.py dem --resolution 1 --radius 3 --window 1 contours --interval 0.5
 ```
 
-Muutettu asetus säilyy seuraavissa ajoissa, kunnes se muutetaan uudelleen.
-DEM:n asetukset ovat `--dem-resolution`, `--dem-radius`, `--dem-window` ja
-tarkan DEM:n vastaavat `--dense-resolution`, `--dense-radius`, `--dense-window`.
-Käyräväliä muuttaa `--contour-interval`. Kasvillisuudelle ovat käytettävissä
+Yhteiset asetukset, kuten `--data`, annetaan ennen ensimmäistä targettia ja ne
+välitetään kaikille vaiheille. Targetin asetukset annetaan heti kyseisen targetin
+jälkeen, ennen seuraavaa targettia. Sama target voidaan antaa vain kerran.
+Jos haluat muuttaa riippuvuuden asetuksia, anna riippuvuuskin targettina kuten
+yllä `dem` ennen `contours`-targettia.
+
+Muutettu asetus säilyy kyseiselle targetille seuraavissa ajoissa, myös silloin
+kun se suoritetaan vain riippuvuutena. `dem`- ja `dem_dense`-targettien
+asetukset ovat `--resolution`, `--radius` ja `--window`. Targeteilla
+`contours` ja `contours_dense` on kummallakin oma `--interval`.
+Kasvillisuudelle ovat käytettävissä
 `--cell-size`, `--lower`, `--upper`, `--min-returns`, `--green-thresholds`,
 `--open-green-max`, `--open-canopy-max` sekä `--assume-epsg3067` (sen voi
 perua asetuksella `--no-assume-epsg3067`). Oletusarvot vastaavat alla kuvattuja
-käsittelyvaiheita. Kaikki asetukset näkyvät komennolla:
+käsittelyvaiheita. Yhteiset asetukset ja targetit sekä yksittäisen targetin
+asetukset näkyvät komennoilla:
 
 ```bat
 python utils\workflow.py --help
+python utils\workflow.py dem --help
+python utils\workflow.py vegetation --help
 ```
 
 Asetukset ja vaiheiden ohjaustiedot ovat kansiossa `data\tmp\.workflow`.
 Lähtötiedostojen muutokset tunnistetaan tiedostonimen, koon ja muutosajan perusteella;
 asetusten muutokset vaikuttavat vain niistä riippuviin vaiheisiin. Tuotosten sisältö
 tarkistetaan ennen uudelleenkäyttöä ja korvaamista, mikä voi viedä aikaa isoilla
-tiedostoilla. Uudet tuotokset valmistellaan ensin väliaikaisesti, ja epäonnistunut
+tiedostoilla. Käsittelykoodin muuttuminen voi aiheuttaa tuotosten uudelleen-
+generoinnin. Uudet tuotokset valmistellaan ensin väliaikaisesti, ja epäonnistunut
 vaihe ajetaan seuraavalla kerralla uudelleen.
 
 **Työkalu ei korvaa käsin tehtyä eikä käyttäjän muuttamaa tiedostoa.** Jos
