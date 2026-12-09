@@ -96,6 +96,27 @@ class SourceCatalogTest(unittest.TestCase):
             source_catalog.classify(self.common, review=True)
         self.assertEqual(source_catalog.selected(self.common, "boundary", True)[0]["layer"], "first")
 
+    def test_legacy_roles_migrate_without_reclassification(self):
+        for old, new in source_catalog.LEGACY_ROLES.items():
+            with self.subTest(old=old):
+                (self.source / "sample").write_bytes(b"synthetic")
+                kind = "raster" if new in ("orthophoto", "false_color") else "vector"
+                def fake_probe(path):
+                    return kind, [path], [], "synthetic"
+                with mock.patch.object(source_catalog, "probe", side_effect=fake_probe), \
+                        mock.patch("builtins.input", return_value=new), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    source_catalog.classify(self.common, review=True)
+                index_path = self.source / source_catalog.INDEX
+                index = json.loads(index_path.read_text(encoding="utf-8"))
+                index["datasets"][0]["role"] = old
+                index_path.write_text(json.dumps(index), encoding="utf-8")
+                with mock.patch.object(source_catalog, "probe", side_effect=fake_probe), \
+                        mock.patch("builtins.input", side_effect=AssertionError("unexpected prompt")), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    source_catalog.classify(self.common)
+                self.assertEqual(source_catalog.selected(self.common, new, True)[0]["role"], new)
+
 
 if __name__ == "__main__":
     unittest.main()

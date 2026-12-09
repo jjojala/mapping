@@ -15,10 +15,10 @@ Kuten kartta-aineistossa, myös laserkeilausaineistossa haluamme yleensä keskit
 kattavaan aineistoon. Rajaus onnistuu komennolla `lasclip`:
 
 ```
-> ogrinfo rajaus.shp rajaus -fid 0 -q -nomd | findstr POLYGON > rajaus.wkt
-> set /p rajaus=<rajaus.wkt
+> ogrinfo boundary.shp boundary -fid 0 -q -nomd | findstr POLYGON > boundary.wkt
+> set /p boundary=<boundary.wkt
 > pdal translate -i MML\M4211E4+F3_ground.laz -o MML\Kaitajarvi_ground.laz ^
-			-f crop --filters.crop.polygon="%rajaus%"
+			-f crop --filters.crop.polygon="%boundary%"
 ```
 
 ## Laserkeilausaineiston yksinkertaistaminen

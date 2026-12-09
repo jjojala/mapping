@@ -18,19 +18,17 @@ limitations under the License.
 """
 
 """
-Laserkeilaus, eli LiDAR -aineistosta ("pistepilven") tuotettujen Käyrien rikastamiseen tarkoitettu työkalu.
-Perustuu (mm) OSGeo4W:n mukana tulevaan GDAL/OGR -kirjastoon. Työkalu luokittelee käyrät korkeustason mukaan
-korkeuskäyriin, johtokäyriin, apukäyriin ja korkeuskuvauksen tekemistä kuvaaviin tukikäyriin ('UTIL'), sekä
-lisää käyräsymboleihin korkeustason.
+Enrich contours derived from LiDAR point clouds using GDAL/OGR.
+Classifies contours by elevation and adds their elevation to the attributes.
 
-Kohdetiedostoon tuotetut attribuutit:
-	CLASS=INDEX	# johtokäyrä
-	CLASS=CONTOUR	# korkeuskäyrä
-	CLASS=FORMLINE	# apukäyrä
-	CLASS=UTIL	# lopullisessa kartassa näkymätön tukikäyrä
-	ELEVATION=m.nn	# korkeuskäyrän korkeustaso (metriä merenpinnasta)
+Output attributes:
+	CLASS=INDEX	# index contour
+	CLASS=CONTOUR	# contour
+	CLASS=FORMLINE	# form line
+	CLASS=UTIL	# auxiliary contour, not shown on the final map
+	ELEVATION=m.nn	# elevation in metres above sea level
 
-Käytöstä saat ohjeet komennolla
+For usage, run:
 	> python contours.py -help
 """
 

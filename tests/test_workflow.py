@@ -200,7 +200,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.generated, ["merged", "ground", "dem", "vegetation"])
 
     def test_unowned_and_edited_outputs_are_never_overwritten(self):
-        output = self.data / "output" / "rajaus.gpkg"
+        output = self.data / "output" / "boundary.gpkg"
         output.parent.mkdir(parents=True)
         output.write_text("manual")
         with self.assertRaisesRegex(ValueError, "unowned or modified"):
@@ -213,9 +213,17 @@ class WorkflowTest(unittest.TestCase):
             self.run_workflow("boundary")
         self.assertEqual(output.read_text(), "edited by user")
 
+    def test_existing_old_named_boundary_is_not_modified(self):
+        old = self.data / "output" / "rajaus.gpkg"
+        old.parent.mkdir(parents=True)
+        old.write_text("existing output")
+        self.run_workflow("boundary")
+        self.assertEqual(old.read_text(), "existing output")
+        self.assertTrue((old.parent / "boundary.gpkg").exists())
+
     def test_equal_size_edit_with_preserved_timestamp_is_detected(self):
         self.run_workflow("boundary")
-        output = self.data / "output" / "rajaus.gpkg"
+        output = self.data / "output" / "boundary.gpkg"
         original = output.stat()
         output.write_bytes(b"x" * original.st_size)
         os.utime(output, ns=(original.st_atime_ns, original.st_mtime_ns))
@@ -224,7 +232,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_failed_generation_does_not_replace_previous_output(self):
         self.run_workflow("boundary")
-        output = self.data / "output" / "rajaus.gpkg"
+        output = self.data / "output" / "boundary.gpkg"
         original = output.read_text()
         (self.source / "rajaus" / "area.shp").write_text("new input")
         def fail(*args):
@@ -234,7 +242,7 @@ class WorkflowTest(unittest.TestCase):
             self.run_workflow("boundary")
         self.assertEqual(output.read_text(), original)
         self.generate = lambda rule, data, stage, inputs, settings: [
-            self.write_stage(stage / "rajaus.gpkg")
+            self.write_stage(stage / "boundary.gpkg")
         ]
         self.run_workflow("boundary")
         self.assertEqual(output.read_text(), "retry")
@@ -257,7 +265,7 @@ class WorkflowTest(unittest.TestCase):
         self.run_workflow("boundary")
         state_path = self.data / "tmp" / ".workflow" / "boundary.json"
         state = json.loads(state_path.read_text())
-        output = self.data / "output" / "rajaus.gpkg"
+        output = self.data / "output" / "boundary.gpkg"
         (self.source / "rajaus" / "area.shp").write_text("new input")
         staged = self.data / "tmp" / "staged.gpkg"
         staged.write_text("interrupted")
@@ -286,7 +294,7 @@ class WorkflowTest(unittest.TestCase):
         self.generate = mutate
         with self.assertRaisesRegex(RuntimeError, "inputs changed during generation"):
             self.run_workflow("boundary")
-        self.assertFalse((self.data / "output" / "rajaus.gpkg").exists())
+        self.assertFalse((self.data / "output" / "boundary.gpkg").exists())
 
 
 class WorkflowGeospatialTest(unittest.TestCase):
@@ -414,15 +422,15 @@ class WorkflowGeospatialTest(unittest.TestCase):
                 '<way id="3"><nd ref="1"/><nd ref="2"/><tag k="highway" v="path"/></way></osm>'
             )
             targets = ["contours", "contours_dense", "hillshade", "tri", "mapant",
-                       "orto", "vaaravari", "osm", "maastotietokanta", "kiinteistot"]
+                       "orthophoto", "false_color", "osm", "terrain_database", "property_boundaries"]
             result = subprocess.run([sys.executable, str(SCRIPT), "--data", str(data), *targets],
                                     text=True, capture_output=True, input="\n" * 10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for target in targets:
                 for output in workflow.RULES[target].outputs:
                     self.assertTrue((data / output).is_file(), output)
-            properties = ogr.Open(str(data / "output" / "Kiinteistorajat.gpkg"))
-            self.assertEqual(properties.GetLayerByName("kiinteistorajat").GetFeatureCount(), 1)
+            properties = ogr.Open(str(data / "output" / "property_boundaries.gpkg"))
+            self.assertEqual(properties.GetLayerByName("property_boundaries").GetFeatureCount(), 1)
             properties = None
             again = subprocess.run([sys.executable, str(SCRIPT), "--data", str(data), *targets],
                                    text=True, capture_output=True)

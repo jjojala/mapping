@@ -17,9 +17,11 @@ from osgeo import gdal, ogr
 INDEX = "source-index.json"
 KIND_ROLES = {
     "lidar": ("lidar", "ignore"),
-    "raster": ("orto", "vaaravari", "mapant", "ignore"),
-    "vector": ("boundary", "osm", "maastotietokanta", "kiinteistot", "ignore"),
+    "raster": ("orthophoto", "false_color", "mapant", "ignore"),
+    "vector": ("boundary", "osm", "terrain_database", "property_boundaries", "ignore"),
 }
+LEGACY_ROLES = {"orto": "orthophoto", "vaaravari": "false_color",
+                "maastotietokanta": "terrain_database", "kiinteistot": "property_boundaries"}
 SIDECARS = {".shx", ".dbf", ".prj", ".cpg", ".qix", ".pgw", ".wld", ".tfw",
             ".jgw", ".aux", ".ovr", ".proj4", ".xml"}
 
@@ -144,14 +146,19 @@ def suggestion(kind, driver, path):
         if driver == "OSM":
             return "osm"
         if "kiinteist" in hint:
-            return "kiinteistot"
+            return "property_boundaries"
         if "maastotieto" in hint:
-            return "maastotietokanta"
-        if "rajaus" in hint or "polygon" in hint:
+            return "terrain_database"
+        if "boundary" in hint or "rajaus" in hint or "polygon" in hint:
             return "boundary"
+        if "property" in hint:
+            return "property_boundaries"
+        if "terrain_database" in hint:
+            return "terrain_database"
     if kind == "raster":
-        for substring, role in (("vaaravari", "vaaravari"), ("vääräväri", "vaaravari"),
-                                ("orto", "orto"), ("mapant", "mapant")):
+        for substring, role in (("false_color", "false_color"), ("vaaravari", "false_color"),
+                                ("vääräväri", "false_color"), ("orthophoto", "orthophoto"),
+                                ("orto", "orthophoto"), ("mapant", "mapant")):
             if substring in hint:
                 return role
     return None
@@ -247,13 +254,15 @@ def classify(common, review=False):
     datasets = []
     for entry in candidates(common):
         previous = old_entries.get(entry["id"], {})
+        previous_role = previous.get("role")
+        previous_role = LEGACY_ROLES.get(previous_role, previous_role)
         if (not review and previous.get("fingerprints") == entry["fingerprints"]
                 and previous.get("path") == entry["path"]):
-            role, layer = previous.get("role"), previous.get("layer")
+            role, layer = previous_role, previous.get("layer")
             if role not in KIND_ROLES[entry["kind"]] or (role == "boundary" and layer not in entry["layers"]):
                 raise ValueError(f"invalid classification for {entry['id']}; run classify --review")
         else:
-            role, layer = choose(entry, previous.get("role"))
+            role, layer = choose(entry, previous_role)
         entry.update(role=role, layer=layer)
         datasets.append(entry)
     atomic_json(index_path, {"version": 1, "datasets": datasets})

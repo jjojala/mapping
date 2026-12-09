@@ -19,11 +19,11 @@ Kuten kartta-aineistossa, myös laserkeilausaineistossa haluamme yleensä keskit
 kattavaan aineistoon. Rajaus onnistuu komennolla `lasclip`:
 
 ```
-> lasclip.exe -i MML\M4211E4+F3_ground.laz -o MML\Kaitajarvi_ground.laz -poly rajaus.shp -v
+> lasclip.exe -i MML\M4211E4+F3_ground.laz -o MML\Kaitajarvi_ground.laz -poly boundary.shp -v
 ```
 
-Optiolla `-i` ja `-o` kerrotaan syöte- ja tulostiedostot. Optiolla `-poly rajaus.shp` taas kertoo, että rajaukseen
-käytetään muotoa tiedostossa `rajaus.shp`. Muodon tulee olla suljettu polygoni (eli lenkki) ja tiedostossa käytetyn
+Optiolla `-i` ja `-o` kerrotaan syöte- ja tulostiedostot. Optiolla `-poly boundary.shp` taas kertoo, että rajaukseen
+käytetään muotoa tiedostossa `boundary.shp`. Muodon tulee olla suljettu polygoni (eli lenkki) ja tiedostossa käytetyn
 koordinaatiston tulee olla sama kuin syötetiedoston koordinaatiston. MML:n aineistolla koordinaatisto on poikkeuksestta
 ETRS-TM35FIN, eli EPSG:3067. 
 

@@ -15,11 +15,11 @@ Maanmittauslaitoksen käyttämää ETRS-TM35FIN (eli EPSG:3067) -koordinaattijä
 geojson.io -palvelusta saatu koordinaattijärjestelmä pitää muuttaa EPSG:3067 -koordinaatistoon:
 
 ```
-> ogr2ogr -t_srs EPSG:3067 rajaus.shp geojson.io\layers\POLYGON.shp
+> ogr2ogr -t_srs EPSG:3067 boundary.shp geojson.io\layers\POLYGON.shp
 ```
 
 , jossa `-t_srs EPSG:3067` määrittää, että *kohdetiedoston* koordinaattijärjestelmä tulee olemaan EPSG:3067.
-`rajaus.shp` on tulostiedosto ja `geojson.io\layers\POLYGON.shp` on lähdetiedosto.
+`boundary.shp` on tulostiedosto ja `geojson.io\layers\POLYGON.shp` on lähdetiedosto.
 
 Useimmat vektoriaineiston tiedostomuodot sisältävät tiedon käytetystä koordinaattijärjestelmästä. Tästä syystä
 sitä ei tarvitse yleensä erikseen antaa. Tarvittaessa se voidaan antaa `-s_srs` -optiolla. Muutoksen yhteydessä
@@ -32,10 +32,10 @@ alueet kannattaa leikata pois jo käsittelyn alkuvaiheessa. Vektoriaineiston osa
 -komennolla:
 
 ```
-> ogr2ogr -clipsrc rajaus.shp Kaitajarvi_osm.gml OSM\map.osm
+> ogr2ogr -clipsrc boundary.shp Kaitajarvi_osm.gml OSM\map.osm
 ```
 
-Komennossa *rajaava* muoto on annettu `-clipsrc rajaus.shp` -optiolla. `Kaitajarvi_osm.gml` on rajattu
+Komennossa *rajaava* muoto on annettu `-clipsrc boundary.shp` -optiolla. `Kaitajarvi_osm.gml` on rajattu
 lopputulos ja `OSM\map.osm` on lähtöaineisto, jota halutaan rajata. Tässä on hyvä huomioida, että `ogr2ogr`
 osaa automaattisesti käsitellä tiedostojen tyypin, kunhan vakiintuneita tiedostojen tarkenteita käytetään.
 
@@ -92,11 +92,11 @@ huokeassa, maastokäytössä olevassa Android -laitteessa niiden sutjakka pyöri
 Se onnistuu `gdalwarp` -komennolla:
 
 ```
-> gdalwarp -cutline rajaus.shp -crop_to_cutline -dstalpha -s_srs EPSG:3067 ^
+> gdalwarp -cutline boundary.shp -crop_to_cutline -dstalpha -s_srs EPSG:3067 ^
            -co COMPRESS=JPEG -co WORLDFILE=YES MML\M4211E+f.tif Kaitajarvi_Orto.tif
 ```
 
-Optio `-cutline rajaus.shp` sisältää rajauksessa käytettävän alueen. Optio `-crop_to_cutline` ohjaa komentoa 
+Optio `-cutline boundary.shp` sisältää rajauksessa käytettävän alueen. Optio `-crop_to_cutline` ohjaa komentoa
 heittämään pois rajauksen ulkopuolisen aineiston. `-dstalpha` tekee poistetusta osasta läpinäkyvän (ilman sitä
 ulkopuolinen alue näkyy mustana). Optio `-s_srs EPSG:3067` kertoo, että lähdetiedostossa käytetty koordinaatisto
 on EPSG:3067, kuten MML:n aineistossa aina on. `-co` -optiot kertovat, että lopputulos pakataan käyttäen JPEG -pakkausta
@@ -128,4 +128,3 @@ aineistoon virhekohinaa, jonka ei käytännössä ole havaittu vaikuttavan karto
 pääsee virhekohinasta eroon.
 
 Toinen, ja suositeltu vaihtoehto on käyttää ilmaista avoimen lähdekoodin [PDAL](LiDAR_pdal.md) -ohjelmistoa.
-

@@ -32,6 +32,8 @@ yksityiskohtien erotuskykyä.
 Kokeilun valmiit kuvat ovat paikallisesti `tests/data/output/lidar_kokeilu_korjattu`
 ja numeeriset välitulokset `tests/data/tmp/lidar_kokeilu_v2`. `tests/data` on
 Gitin ulkopuolella, joten kyseiset aineistot eivät sisälly repositorioon.
+Alla mainitut kokeilutiedostojen nimet kuvaavat näitä aiemmin tuotettuja
+tiedostoja; niitä ei nimetä automaattisesti uudelleen.
 Lähtö- ja tulosaineistojen käyttö- ja julkaisuoikeudet on varmistettava erikseen.
 
 Kuvat on tarkoitettu OOM:ään georeferoituina, läpinäkyvinä EPSG:3067-GeoTIFF-
@@ -57,14 +59,14 @@ virtauskertymän ja maanpisteiden vähäisyyden osalta.
 0,2 m DEM keskiarvoistettiin ensin 1 m:n ruutuihin. `gdaldem TPI` vertaa
 ruudun korkeutta sen välittömiin naapuriruutuihin. Numeerinen TPI laskettiin
 seuraavasti aktivoidussa Miniforge Promptissa repositorion juuresta;
-esimerkkien `kokeilu`-hakemisto on luotava ensin:
+esimerkkien `experiment`-hakemisto on luotava ensin:
 
 ```bat
-mkdir tests\data\tmp\kokeilu
+mkdir tests\data\tmp\experiment
 gdalwarp -r average -tr 1 1 -t_srs EPSG:3067 -co COMPRESS=DEFLATE ^
-  tests\data\tmp\dem_dense.tif tests\data\tmp\kokeilu\dem_1m.tif
-gdaldem TPI tests\data\tmp\kokeilu\dem_1m.tif ^
-  tests\data\tmp\kokeilu\tpi_1m.tif -co COMPRESS=DEFLATE
+  tests\data\tmp\dem_dense.tif tests\data\tmp\experiment\dem_1m.tif
+gdaldem TPI tests\data\tmp\experiment\dem_1m.tif ^
+  tests\data\tmp\experiment\tpi_1m.tif -co COMPRESS=DEFLATE
 ```
 
 Kokeilussa numeerinen kuva maskattiin rajaukseen ja muunnettiin RGBA-kuvaksi.

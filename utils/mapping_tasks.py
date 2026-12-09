@@ -110,7 +110,7 @@ class Boundary(Indexed):
         if source_layer is None or source_layer.GetSpatialRef() is None:
             raise ValueError(f"{ctx.inputs[0]}: boundary layer is missing or has no coordinate reference system")
         ctx.run_command(["ogr2ogr", "-t_srs", "EPSG:3067", ctx.outputs[0], ctx.inputs[0],
-                         layer, "-nln", "rajaus"])
+                         layer, "-nln", "boundary"])
         boundary_wkt(ctx.outputs[0])
         return ctx.outputs
 
@@ -130,7 +130,7 @@ def boundary_wkt(path):
     dataset = ogr.Open(str(path))
     if dataset is None:
         raise ValueError(f"cannot open boundary: {path}")
-    layer = dataset.GetLayerByName("rajaus")
+    layer = dataset.GetLayerByName("boundary")
     if layer is None:
         raise ValueError(f"boundary layer not found: {path}")
     geometries = []
@@ -298,7 +298,7 @@ class Vegetation(Merged):
         outdir.mkdir()
         tempdir.mkdir()
         ctx.run_command(["ogr2ogr", "-f", "GeoJSON", "-t_srs", "EPSG:4326",
-                         geojson, ctx.dependencies["boundary"][0], "rajaus"])
+                         geojson, ctx.dependencies["boundary"][0], "boundary"])
         command = [sys.executable, Path(__file__).with_name("vegetation.py").resolve(), "--boundary", geojson,
                    "--dem", ctx.dependencies["dem"][0], "--output", outdir, "--temp", tempdir]
         for name, value in ctx.settings.items():
@@ -334,12 +334,12 @@ class Raster(Indexed):
         return ctx.outputs
 
 
-class Orto(Raster):
-    folder = "orto"
+class Orthophoto(Raster):
+    folder = "orthophoto"
 
 
-class Vaaravari(Raster):
-    folder = "vaaravari"
+class FalseColor(Raster):
+    folder = "false_color"
 
 
 class Mapant(Raster):
@@ -371,7 +371,7 @@ class Osm(Indexed):
 
 
 class TerrainDatabase(Indexed):
-    folder = "maastotietokanta"
+    folder = "terrain_database"
     single = True
 
     @classmethod
@@ -408,7 +408,7 @@ def property_selection(path):
 
 
 class Properties(TerrainDatabase):
-    folder = "kiinteistot"
+    folder = "property_boundaries"
 
     @classmethod
     def run(cls, ctx):
@@ -427,7 +427,7 @@ class Properties(TerrainDatabase):
         command = ["ogr2ogr", "-f", "GPKG", "-clipsrc", ctx.dependencies["boundary"][0]]
         if sql:
             command.extend(["-dialect", "SQLite", "-sql", sql])
-        command.extend(["-nln", "kiinteistorajat", ctx.outputs[0], ctx.inputs[0]])
+        command.extend(["-nln", "property_boundaries", ctx.outputs[0], ctx.inputs[0]])
         if layer:
             command.append(layer)
         ctx.run_command(command)
