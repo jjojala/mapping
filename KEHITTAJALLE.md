@@ -80,8 +80,9 @@ ajantasaisuustarkistukseen.
 
 Rutiini määrittelee targetin komentoriviasetukset `configure`-metodissa ja
 muodostaa sekä tarkistaa pysyvät asetuksensa `settings`-metodissa.
-`inputs` palauttaa lähtötiedostot ja `code_dependencies` tarvittaessa muut
-koodiriippuvuudet. `run` saa kontekstin, jossa ovat yhteiset asetukset
+`inputs` palauttaa lähtötiedostot. Python-koodin muutoksia ei käytetä
+uudelleenajon perusteena. `code_dependencies` on säilytetty vain vanhojen
+tilatietojen koodimerkintöjen ohittamista varten. `run` saa kontekstin, jossa ovat yhteiset asetukset
 (`common`), lähdetiedostot, riippuvuuksien tulospolut, väliaikainen työkansio,
 asetukset ja odotettujen tulosten väliaikaiset polut. Se palauttaa tuotetut
 tiedostopolut samassa järjestyksessä kuin säännön tulokset. Varsinaisiin
@@ -90,5 +91,5 @@ tulospolkuihin ei kirjoiteta suoraan.
 Etenemisviesteihin käytetään `context.report(viesti)`-kutsua ja ulkoisiin
 komentoihin `context.run_command(komento)`-kutsua. Jälkimmäinen näyttää
 komennon tulosteen ja ilmoittaa pitkän ajon kuluneen ajan. Ohjain tarkistaa
-lähtötiedostojen ja koodin muutokset sekä huolehtii valmiiden tuotosten
+lähtötiedostojen, asetusten ja riippuvuustuotosten muutokset sekä huolehtii valmiiden tuotosten
 siirtämisestä ja virhetilanteista.

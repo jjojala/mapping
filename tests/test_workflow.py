@@ -209,6 +209,49 @@ class WorkflowTest(unittest.TestCase):
             workflow.execute(common, {"boundary": {}}, state)
         self.assertEqual(self.generated, ["boundary"])
 
+    def test_legacy_code_fingerprints_do_not_trigger_rebuilds(self):
+        self.run_workflow("vegetation")
+        self.generated.clear()
+        state_dir = self.data / "tmp" / ".workflow"
+        for name in ("boundary", "merged", "ground", "dem", "vegetation"):
+            path = state_dir / f"{name}.json"
+            state = json.loads(path.read_text())
+            signature = state["signature"]
+            signature["workflow"] = {"old": "workflow code"}
+            signature["operation"] = {"old": "operation code"}
+            for code in workflow.RULES[name].operation.code_dependencies():
+                signature["inputs"][str(code)] = {"old": "helper code"}
+            workflow.write_json(path, state)
+        original_info = workflow.file_info
+
+        def no_code_reads(path):
+            if Path(path).suffix == ".py":
+                raise AssertionError(f"code must not be fingerprinted: {path}")
+            return original_info(path)
+
+        with mock.patch.object(workflow, "file_info", side_effect=no_code_reads):
+            self.run_workflow("vegetation")
+        self.assertEqual(self.generated, [])
+        self.run_workflow("dem", "--radius", "5", "vegetation")
+        self.assertEqual(self.generated, ["dem", "vegetation"])
+        state = json.loads((state_dir / "vegetation.json").read_text())
+        self.assertNotIn("workflow", state["signature"])
+        self.assertNotIn("operation", state["signature"])
+        self.assertFalse(any(Path(path).suffix == ".py" for path in state["signature"]["inputs"]))
+
+    def test_helper_code_changes_and_removal_do_not_invalidate_outputs(self):
+        helper = self.data / "helper.py"
+        helper.write_text("first version")
+        operation = workflow.RULES["boundary"].operation
+        with mock.patch.object(operation, "code_dependencies", return_value=[helper]):
+            self.run_workflow("boundary")
+            self.generated.clear()
+            helper.write_text("changed version")
+            self.run_workflow("boundary")
+            helper.unlink()
+            self.run_workflow("boundary")
+        self.assertEqual(self.generated, [])
+
     def test_modified_input_rebuilds_dependents(self):
         self.run_workflow("vegetation")
         self.generated.clear()
