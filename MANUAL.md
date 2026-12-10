@@ -28,6 +28,75 @@ ogr2ogr -t_srs EPSG:3067 data\output\boundary.gpkg data\source\rajaus\layers\POL
 
 ## Käsittelyvaiheet
 
+### Automaattiset karttakäyrät
+
+Automaattinen `contours` käyttää omaa `dem_contours`-korkeusmalliaan. Sen
+oletukset ovat 1 m:n solukoko, 3 m:n IDW-säde ja yhden solun täyttöikkuna.
+Kasvillisuuden `dem` ja tarkan käyrärasterin `dem_dense` pysyvät erillisinä.
+Esimerkiksi:
+
+```bat
+python utils\workflow.py dem_contours --resolution 2 --radius 5 --window 1 ^
+  contours --interval 0.5 --contour-interval 5 --index-elevation 100 ^
+  --simplify 1 --bezier-simplify 0.08 --map-scale 10000
+```
+
+`--interval` on lähtökäyrien väli metreinä (oletus 0,5), `--contour-interval`
+kartan käyräväli (oletus 5 m) ja `--index-elevation` yhden johtokäyrän
+absoluuttinen korkeus (oletus 0 m). Johtokäyrien väli on viisinkertainen
+käyräväli. Käytä samaa indeksikorkeutta ja käyräväliä vierekkäisillä kartoilla.
+Lähtöväliä tihennetään tarvittaessa, jotta myös puolivälitasot ovat mukana.
+
+Samaan korkeuteen kuuluvat täsmälleen yhtyvät päät liitetään yhteen; aukkoja
+ei kuro umpeen eikä haarautumiskohtia yhdistetä sokkona. Murtoviivat
+yksinkertaistetaan parametrilla `--simplify` metreinä (oletus 1 m, 0 poistaa
+yksinkertaistuksen). OOM-tiedostoon muodostetaan näistä kuutiolliset
+Bézier-käyrät, joita yksinkertaistetaan vielä erikseen.
+`--bezier-simplify` annetaan millimetreinä kartalla (oletus 0,08 mm):
+mittakaavassa 1:10000 se vastaa 0,8 metriä ja 1:15000 1,2 metriä maastossa.
+Arvo 0 poistaa vain Bézier-vaiheen yksinkertaistuksen.
+
+Bézier-vaihe sovittaa peräkkäisiä osia yhdeksi kuutiolliseksi käyräksi
+säilyttäen päiden sijainnit ja tangenttisuunnat. Sovituksen poikkeamaa
+verrataan aina alkuperäiseen, ennen tätä vaihetta muodostettuun
+Bézier-käyrään, joten virhe ei kerry peräkkäisistä sovituksista.
+Ohjauspisteisiin perustuva varovainen raja tarkistaa koko käyräosan, ei vain
+yksittäisiä näytepisteitä. Tallennuksen koordinaattipyöristys tulee tämän
+lisäksi. Raja ei kuvaa kokonaispoikkeamaa lähtö-DEM:stä.
+Suljettuihin käyriin säilytetään vähintään kolme ankkuria.
+Menetelmä tekee vain kevyen esiyksinkertaistuksen eikä ole OOM:n oman
+yksinkertaistuksen kopio. Lopullinen yksinkertaistus tehdään tarvittaessa
+OOM:ssä. Käyrien keskinäistä leikkaamattomuutta ei taata.
+
+* `output\contours.gpkg` sisältää yksinkertaistetut murtoviivat,
+  koordinaatiston sekä kentät `ELEVATION` ja `CLASS`. Luokat ovat `INDEX`,
+  `CONTOUR`, `FORMLINE` ja `UTIL`.
+  `FORMLINE`-puolivälit luokitellaan, kun käyräväli on vähintään 5 m.
+* `output\contours.omap` sisältää kaikki neljä luokkaa OOM:n Bézier-objekteina.
+  Jokaisella objektilla on myös `CLASS`- ja `ELEVATION`-attribuutit, jotka
+  näkyvät OOM:n Tag Editorissa. Myös `UTIL`-käyrät ovat mukana; valitse ne
+  tarvittaessa luokan tai symbolin perusteella ja piilota tai poista ne
+  varsinaisen kartan kopiosta.
+  `--map-scale` on tiedoston mittakaavan nimittäjä
+  (kokonaisluku, oletus 10000); se skaalaa Bézier-toleranssin maastometreiksi,
+  mutta ei muuta metreinä annettua murtoviivan yksinkertaistusta.
+  OOM-tiedoston symbolit ovat kokeellisia apusymboleita, eivät valmiita
+  karttanormin symboleita.
+
+OOM-karttaan viedään vain lähteen tasokoordinaatisto (esimerkiksi EPSG:3067),
+ei korkeusjärjestelmää tai sen muunnosruudukkoa. Käyrien korkeudet säilyvät
+GeoPackagen `ELEVATION`-kentässä muuttumattomina. Näin OOM ei tarvitse
+LiDAR-aineiston korkeusjärjestelmän muunnosruudukkoa kartan sijoittamiseen.
+
+Avaa OOM-tiedosto ensin erikseen ja tarkista sijainti, luokat sekä käyrien
+muokattavuus. Kokeile sen jälkeen OOM:n **Tiedosto → Tuo** -toimintoa
+varsinaisen kartan kopioon ja sovita symbolit. Tasokoordinaatistoon korjatun
+karttatiedoston näkyminen taustakarttana sekä Bézier-käyrien toiminta on
+varmennettu OOM:ssä. Myös attribuuttivienti ja kevyt Bézier-vaiheen
+yksinkertaistus on kokeiltu.
+Tarkka `contours_dense`-rasteri säilyy erillisenä maastotyön ja
+yksityiskohtien tarkastelun apuna.
+
 ### MapAnt -kartan valmistelu
 
 Rajataan kartoitettava alue:
@@ -181,7 +250,10 @@ Seuraavaksi rajausta, maanpitaa kuvaavasta pistepilvestä tehdään *DEM* (Digit
 			--writers.gdal.window_size=1 --writers.gdal.output_type="idw"
 ```
 
-Lopuksi DEM muutetaan käyräviivaksi (puolen metrin käyrävälein):
+Seuraava käsin tehtävä esimerkki tuottaa luokittelemattomat, tarkkaan DEM:iin
+perustuvat murtoviivat; se ei tee yllä kuvattua automaattista karttakäyrien
+käsittelyä. Käytä erillistä datakansiota, jotta tulos ei törmää työnkulun
+tuotokseen. DEM muutetaan käyräviivaksi puolen metrin käyrävälein:
 
 ```
 > gdal_contour -i 0.5 -a "elev" data\tmp\dem.tif data\output\contours.gpkg
@@ -194,7 +266,7 @@ Lopuksi DEM muutetaan käyräviivaksi (puolen metrin käyrävälein):
 >
 > Käyrien kuvaamiseen karkeampi:
 > ```
-> > pdal translate -i data\tmp\ground.laz -o data\tmp\dem.tif ^
+> > pdal translate -i data\tmp\ground.laz -o data\tmp\dem_contours.tif ^
 >			  -w gdal --writers.gdal.resolution=1.0 --writers.gdal.radius=3.0 ^
 > 			  --writers.gdal.window_size=1 --writers.gdal.output_type="idw"
 > ```
@@ -325,4 +397,3 @@ taimikko- tai yksittäispalautepainotuksia; se ei siten pyri tuottamaan samaa ku
 Pisteet luetaan paloissa, mutta DEM ja ruudukoiden laskurit ovat muistissa. Laajoilla alueilla
 voi tarvita enemmän muistia. Varmista myös, että DEM:n ja rajauksen lähellä on riittävästi
 maapisteitä: huono maastomalli vääristää kasvillisuuden korkeusluokitusta.
-

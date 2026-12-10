@@ -156,8 +156,8 @@ Käytettävissä olevat targetit ovat:
 |---|---|
 | `classify` | Tunnistaa ja luokittelee lähdeaineistot |
 | `boundary` | Rajaus (`output\boundary.gpkg`) |
-| `merged`, `ground`, `dem`, `dem_dense` | Pistepilven ja DEM:n välitulokset (`tmp`) |
-| `contours` | Tuotavat korkeuskäyrät |
+| `merged`, `ground`, `dem`, `dem_contours`, `dem_dense` | Pistepilven ja DEM:n välitulokset (`tmp`) |
+| `contours` | Luokitellut käyrät GeoPackagena ja Bézier-käyrinä OOM-karttana |
 | `contours_dense`, `hillshade`, `tri` | Tarkkojen käyrien kuva, rinnevarjostus ja TRI |
 | `vegetation` | Vihreän kasvillisuuden ja avoimien alueiden kuvat sekä välitulokset |
 | `tpi`, `ground_density`, `vegetation_height`, `ground_intensity`, `flow_accumulation` | Kokeelliset maasto- ja LiDAR-kuvat; menetelmät ja rajoitukset [kokeiluohjeessa](EXPERIMENTING.md) |
@@ -208,19 +208,21 @@ Asetuksia voi muuttaa komentorivillä. Esimerkiksi:
 
 ```bat
 python utils\workflow.py vegetation --green-thresholds 0.15 0.35 0.55 --open-canopy-max 0.15
-python utils\workflow.py dem --resolution 1 --radius 3 --window 1 contours --interval 0.5
+python utils\workflow.py dem_contours --resolution 1 --radius 3 --window 1 contours --contour-interval 5 --index-elevation 100
 ```
 
 Yhteiset asetukset, kuten `--data`, annetaan ennen ensimmäistä targettia ja ne
 välitetään kaikille vaiheille. Targetin asetukset annetaan heti kyseisen targetin
 jälkeen, ennen seuraavaa targettia. Sama target voidaan antaa vain kerran.
 Jos haluat muuttaa riippuvuuden asetuksia, anna riippuvuuskin targettina kuten
-yllä `dem` ennen `contours`-targettia.
+yllä `dem_contours` ennen `contours`-targettia.
 
 Muutettu asetus säilyy kyseiselle targetille seuraavissa ajoissa, myös silloin
-kun se suoritetaan vain riippuvuutena. `dem`- ja `dem_dense`-targettien
+kun se suoritetaan vain riippuvuutena. `dem`-, `dem_contours`- ja `dem_dense`-targettien
 asetukset ovat `--resolution`, `--radius` ja `--window`. Targeteilla
 `contours` ja `contours_dense` on kummallakin oma `--interval`.
+Muut käyräasetukset ja OOM-kokeilun rajoitukset ovat
+[käyräohjeessa](MANUAL.md#automaattiset-karttakäyrät).
 Kasvillisuudelle ovat käytettävissä
 `--cell-size`, `--lower`, `--upper`, `--min-returns`, `--green-thresholds`,
 `--open-green-max`, `--open-canopy-max` sekä `--assume-epsg3067` (sen voi

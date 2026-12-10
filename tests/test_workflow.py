@@ -152,6 +152,24 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("--resolution", output.getvalue())
         self.assertNotIn("--green-thresholds", output.getvalue())
 
+    def test_contours_use_separate_dem_and_settings(self):
+        self.run_workflow("contours", "--index-elevation", "102.5", "--contour-interval", "5")
+        self.assertEqual(self.generated, ["boundary", "merged", "ground", "dem_contours", "contours"])
+        self.generated.clear()
+        self.run_workflow("dem", "--resolution", "2", "contours")
+        self.assertEqual(self.generated, ["dem"])
+        settings = json.loads((self.data / "tmp" / ".workflow" / "contours.settings.json").read_text())
+        self.assertEqual(settings["index_elevation"], 102.5)
+        self.assertEqual(settings["bezier_simplify"], 0.08)
+        self.generated.clear()
+        self.run_workflow("contours", "--bezier-simplify", "0.12")
+        self.assertEqual(self.generated, ["contours"])
+        self.generated.clear()
+        self.run_workflow("contours")
+        self.assertEqual(self.generated, [])
+        self.assertEqual(json.loads((self.data / "tmp" / ".workflow" /
+                                    "contours.settings.json").read_text())["bezier_simplify"], 0.12)
+
     def test_invalid_settings_do_not_update_any_settings_or_outputs(self):
         self.run_workflow("dem", "vegetation")
         state = self.data / "tmp" / ".workflow"
