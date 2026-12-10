@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -24,6 +25,23 @@ spec = importlib.util.spec_from_file_location("workflow", SCRIPT)
 workflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(workflow)
 import source_catalog
+
+
+class PropertySelectionTest(unittest.TestCase):
+    def test_modern_boundary_layer_preserves_native_schema(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "properties.gpkg"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT)")
+                db.executemany("INSERT INTO gpkg_contents VALUES (?, 'features')",
+                               [("RajamerkinSijaintitiedot",), ("KiinteistorajanSijaintitiedot",),
+                                ("PalstanSijaintitiedot",)])
+            self.assertEqual(workflow.mapping_tasks.property_selection(path),
+                             ("KiinteistorajanSijaintitiedot", None))
+            with sqlite3.connect(path) as db:
+                db.execute("INSERT INTO gpkg_contents VALUES ('a_kiinteistoraja', 'features')")
+            with self.assertRaisesRegex(ValueError, "ambiguous boundary layers"):
+                workflow.mapping_tasks.property_selection(path)
 
 
 class WorkflowTest(unittest.TestCase):

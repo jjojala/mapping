@@ -200,7 +200,10 @@ on säilytettävä yhdessä. MapAnt-kuvalle ilman koordinaattijärjestelmää ol
 EPSG:3067; muilla rastereilla tulee olla oikea koordinaattijärjestelmä.
 Kiinteistöjen yksitasoisesta vektoriaineistosta käytetään sen ainoaa tasoa;
 monitasoisesta GeoPackagesta yhdistetään
-`_kiinteistoraja`-päätteiset tasot [käsittelyohjeen kenttävaatimuksin](MANUAL.md#kiinteistörajojen-valmistelu-ja-tuonti). Rajauksen
+`_kiinteistoraja`-päätteiset tasot [käsittelyohjeen kenttävaatimuksin](MANUAL.md#kiinteistörajojen-valmistelu-ja-tuonti).
+Uudemmasta aineistosta valitaan `KiinteistorajanSijaintitiedot`-taso ja
+säilytetään sen alkuperäiset kentät. Jos molemmat rakenteet löytyvät samasta
+aineistosta, käsittely pysähtyy epäselvän valinnan vuoksi. Rajauksen
 on sisällettävä yksi polygoni tai multipolygoni. Työkalu
 pysähtyy, jos tarvittava aineisto tai valinta puuttuu.
 

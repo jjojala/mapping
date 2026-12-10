@@ -139,6 +139,11 @@ sellaisenaan kerro maaston kulkukelpoisuutta; vertaa sitä ortokuvaan ja laserpo
 
 ### Kiinteistörajojen valmistelu ja tuonti
 
+Automaattinen työnkulku tunnistaa myös uudemman MML-aineiston
+`KiinteistorajanSijaintitiedot`-tason. Se rajataan alkuperäisine kenttineen;
+alla kuvatut vanhemman aineiston yhdistämisen kenttävaatimukset eivät koske
+tätä tasoa.
+
 Tarkista ensin ladatun GeoPackagen tasojen nimet. Korvaa esimerkin tiedostonimi omallasi:
 
 ```
