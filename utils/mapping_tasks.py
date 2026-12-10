@@ -518,9 +518,15 @@ def property_selection(path):
         )]
         if len(layers) == 1:
             return layers[0], None
+        modern = [name for name in layers if name.lower() == "kiinteistorajansijaintitiedot"]
         names = [name for name in layers if name.lower().endswith("_kiinteistoraja")]
+        if modern and names:
+            raise ValueError(f"{path}: ambiguous boundary layers: {', '.join(modern + names)}")
+        if modern:
+            return modern[0], None
         if not names:
-            raise ValueError(f"{path}: no layers ending in _kiinteistoraja")
+            raise ValueError(f"{path}: no KiinteistorajanSijaintitiedot layer or layers ending in "
+                             f"_kiinteistoraja; available layers: {', '.join(layers)}")
         columns = ("geom", "ID", "LAJI", "LAHDEAINEI", "INTERPOLOI")
         for name in names:
             escaped = name.replace('"', '""')

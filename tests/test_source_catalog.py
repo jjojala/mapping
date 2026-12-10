@@ -2,6 +2,7 @@ import argparse
 import contextlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -14,6 +15,39 @@ import source_catalog
 
 
 class SourceCatalogTest(unittest.TestCase):
+    def test_geopackage_probe_does_not_rewrite_auxiliary_metadata(self):
+        from osgeo import gdal, ogr
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "properties.gpkg"
+            db = ogr.GetDriverByName("GPKG").CreateDataSource(str(path))
+            db.CreateLayer("boundaries", geom_type=ogr.wkbLineString)
+            db.SetMetadataItem("registry_date", "2026-12-09")
+            db = None
+            auxiliary = Path(str(path) + ".aux.xml")
+            auxiliary.write_text('<PAMDataset><Metadata><MDI key="note">test</MDI></Metadata></PAMDataset>')
+            original = auxiliary.read_bytes(), auxiliary.stat().st_mtime_ns
+            policy = gdal.GetConfigOption("GDAL_PAM_ENABLED")
+            for _ in range(2):
+                result = source_catalog.probe(path)
+                self.assertEqual(result[0], "vector")
+                self.assertEqual(result[1], [path.resolve()])
+                self.assertEqual((auxiliary.read_bytes(), auxiliary.stat().st_mtime_ns), original)
+                self.assertEqual(gdal.GetConfigOption("GDAL_PAM_ENABLED"), policy)
+
+    def test_gdal_exception_policy_is_explicit_without_warning_filters(self):
+        code = (
+            "import source_catalog; from osgeo import gdal, ogr; "
+            "assert not gdal.GetUseExceptions(); assert not ogr.GetUseExceptions(); "
+            "gdal.OpenEx('/vsimem/nonexistent-source'); "
+            "ogr.Open('/vsimem/nonexistent-source')"
+        )
+        result = subprocess.run(
+            [sys.executable, "-W", "error::FutureWarning", "-c", code],
+            cwd=Path(source_catalog.__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
