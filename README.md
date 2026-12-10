@@ -239,8 +239,10 @@ Asetukset ja vaiheiden ohjaustiedot ovat kansiossa `data\tmp\.workflow`.
 Lähtötiedostojen muutokset tunnistetaan tiedostonimen, koon ja muutosajan perusteella;
 asetusten muutokset vaikuttavat vain niistä riippuviin vaiheisiin. Tuotosten sisältö
 tarkistetaan ennen uudelleenkäyttöä ja korvaamista, mikä voi viedä aikaa isoilla
-tiedostoilla. Käsittelykoodin muuttuminen voi aiheuttaa tuotosten uudelleen-
-generoinnin. Uudet tuotokset valmistellaan ensin väliaikaisesti, ja epäonnistunut
+tiedostoilla. Python-kooditiedostojen muutokset eivät käynnistä tuotosten
+uudelleengenerointia. Tämä koskee myös aiemmalla ohjainversiolla tallennettuja
+tilatietoja; lähtöaineistojen, asetusten ja riippuvuustuotosten muutoksia
+seurataan edelleen. Uudet tuotokset valmistellaan ensin väliaikaisesti, ja epäonnistunut
 vaihe ajetaan seuraavalla kerralla uudelleen.
 
 **Työkalu ei korvaa käsin tehtyä eikä käyttäjän muuttamaa tiedostoa.** Jos

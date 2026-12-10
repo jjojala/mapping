@@ -4,7 +4,6 @@
 import argparse
 import contextlib
 import hashlib
-import inspect
 import json
 import os
 import subprocess
@@ -226,6 +225,16 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def data_signature(signature, operation):
+    """Ignore code fingerprints stored by older workflow versions."""
+    if signature is None:
+        return None
+    legacy_code = {str(path) for path in operation.code_dependencies()}
+    return {key: ({path: info for path, info in value.items() if path not in legacy_code}
+                  if key == "inputs" else value)
+            for key, value in signature.items() if key not in ("workflow", "operation")}
+
+
 def execute(common, targets, state_dir):
     data = common.data
     names = ordered_targets(targets)
@@ -247,17 +256,15 @@ def execute(common, targets, state_dir):
         inputs = operation.inputs(common)
         dependencies = {dep: [data / path for path in RULES[dep].outputs] for dep in rule.dependencies}
         deps = [path for paths in dependencies.values() for path in paths]
-        deps.extend(operation.code_dependencies())
         config = configs[name]
         config_path = state_dir / f"{name}.settings.json"
         write_json(config_path, config)
         deps.append(config_path)
-        code = Path(inspect.getfile(operation)).resolve()
         common_settings = {key: str(value) if isinstance(value, Path) else value
                            for key, value in vars(common).items()}
         signature = {"inputs": {str(path): file_info(path) for path in [*inputs, *deps]},
-                     "settings": config, "common": common_settings, "workflow": file_info(Path(__file__)),
-                     "operation": file_info(code), "operation_data": operation.signature_data(common)}
+                     "settings": config, "common": common_settings,
+                     "operation_data": operation.signature_data(common)}
         paths = [data / path for path in rule.outputs]
         state_path = state_dir / f"{name}.json"
         state = read_json(state_path)
@@ -267,7 +274,8 @@ def execute(common, targets, state_dir):
             key = str(path.relative_to(data))
             if key in current and current[key] not in (previous.get(key), pending.get(key)):
                 raise ValueError(f"refusing to overwrite an unowned or modified file: {path}")
-        if state.get("signature") == signature and not pending and len(current) == len(paths) and current == previous:
+        if (data_signature(state.get("signature"), operation) == signature and not pending
+                and len(current) == len(paths) and current == previous):
             print(f"{prefix}: up to date", flush=True)
             continue
         print(f"{prefix}: generating", flush=True)
@@ -282,8 +290,6 @@ def execute(common, targets, state_dir):
                 raise RuntimeError(f"{name}: generation did not produce all expected files")
             if (operation.inputs(common) != inputs or
                     {str(path): file_info(path) for path in [*inputs, *deps]} != signature["inputs"] or
-                    file_info(Path(__file__)) != signature["workflow"] or
-                    file_info(code) != signature["operation"] or
                     operation.signature_data(common) != signature["operation_data"]):
                 raise RuntimeError(f"{name}: inputs changed during generation; retry")
             for path in paths:

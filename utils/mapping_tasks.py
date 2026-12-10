@@ -55,6 +55,7 @@ class Operation:
 
     @classmethod
     def code_dependencies(cls):
+        """Identify code entries in legacy state, not rebuild dependencies."""
         return []
 
     @classmethod
