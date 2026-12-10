@@ -123,6 +123,14 @@ def probe(path):
     with path.open("rb") as file:
         if file.read(4) == b"LASF":
             return "lidar", [path], [], "LAS"
+    # GeoPackage stores its metadata internally; PAM can rewrite an aux.xml
+    # merely on open and cause perpetual source-change detection.
+    options = {"GDAL_PAM_ENABLED": "NO"} if path.suffix.lower() == ".gpkg" else {}
+    with gdal.config_options(options):
+        return probe_gdal(path)
+
+
+def probe_gdal(path):
     gdal.PushErrorHandler("CPLQuietErrorHandler")
     try:
         dataset = gdal.OpenEx(str(path), gdal.OF_READONLY | gdal.OF_RASTER | gdal.OF_VECTOR)
