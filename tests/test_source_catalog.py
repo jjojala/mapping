@@ -2,6 +2,7 @@ import argparse
 import contextlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -14,6 +15,19 @@ import source_catalog
 
 
 class SourceCatalogTest(unittest.TestCase):
+    def test_gdal_exception_policy_is_explicit_without_warning_filters(self):
+        code = (
+            "import source_catalog; from osgeo import gdal, ogr; "
+            "assert not gdal.GetUseExceptions(); assert not ogr.GetUseExceptions(); "
+            "gdal.OpenEx('/vsimem/nonexistent-source'); "
+            "ogr.Open('/vsimem/nonexistent-source')"
+        )
+        result = subprocess.run(
+            [sys.executable, "-W", "error::FutureWarning", "-c", code],
+            cwd=Path(source_catalog.__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

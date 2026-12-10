@@ -13,6 +13,10 @@ from pathlib import Path, PurePosixPath
 
 from osgeo import gdal, ogr
 
+# Discovery expects unsupported datasets to return None rather than raise.
+gdal.DontUseExceptions()
+ogr.DontUseExceptions()
+
 
 INDEX = "source-index.json"
 KIND_ROLES = {
