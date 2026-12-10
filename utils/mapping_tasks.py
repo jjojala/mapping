@@ -22,6 +22,20 @@ def nonnegative_integer(value):
     return value
 
 
+def contour_source_interval(source_interval, map_interval):
+    from fractions import Fraction
+    from math import gcd, lcm
+
+    source = Fraction(str(source_interval))
+    half = Fraction(str(map_interval)) / 2
+    denominator = lcm(source.denominator, half.denominator)
+    step = Fraction(gcd(source.numerator * (denominator // source.denominator),
+                        half.numerator * (denominator // half.denominator)), denominator)
+    if source / step > 1000:
+        raise ValueError("contour intervals require more than 1000 source subdivisions")
+    return float(step)
+
+
 class Operation:
     """Interface used by the workflow engine."""
 
@@ -199,26 +213,63 @@ class DenseDem(Dem):
     legacy_prefix = "dense"
 
 
+class ContourDem(Dem):
+    defaults = {"resolution": 1.0, "radius": 3.0, "window": 1}
+    legacy_prefix = "contour_dem"
+
+
 class Contours(Operation):
-    dem_target = "dem"
+    dem_target = "dem_contours"
     dense = False
 
     @classmethod
     def configure(cls, parser):
         parser.add_argument("--interval", type=positive)
+        if not cls.dense:
+            parser.add_argument("--contour-interval", dest="map_interval", type=positive)
+            parser.add_argument("--index-elevation", type=float)
+            parser.add_argument("--simplify", type=float)
+            parser.add_argument("--bezier-simplify", type=float)
+            parser.add_argument("--map-scale", type=positive)
 
     @classmethod
     def settings(cls, saved, legacy, overrides):
         interval = saved.get("interval", saved.get("contour_interval", legacy.get("contour_interval", 0.5)))
         result = {"interval": interval}
+        if not cls.dense:
+            result.update({"map_interval": saved.get("map_interval", 5.0),
+                           "index_elevation": saved.get("index_elevation", 0.0),
+                           "simplify": saved.get("simplify", 1.0),
+                           "bezier_simplify": saved.get("bezier_simplify", 0.08),
+                           "map_scale": saved.get("map_scale", 10000.0)})
         result.update(overrides)
         positive(result["interval"])
+        if not cls.dense:
+            import math
+            positive(result["map_interval"])
+            positive(result["map_scale"])
+            if not float(result["map_scale"]).is_integer() or result["map_scale"] > 2147483647:
+                raise ValueError("map scale must be a positive 32-bit whole number")
+            if not math.isfinite(result["index_elevation"]):
+                raise ValueError("index elevation must be finite")
+            if not math.isfinite(result["simplify"]) or result["simplify"] < 0:
+                raise ValueError("simplify must be nonnegative and finite")
+            if not math.isfinite(result["bezier_simplify"]) or result["bezier_simplify"] < 0:
+                raise ValueError("bezier simplify must be nonnegative and finite")
+            contour_source_interval(result["interval"], result["map_interval"])
         return result
 
     @classmethod
+    def code_dependencies(cls):
+        return [] if cls.dense else [Path(__file__).with_name("contours.py").resolve()]
+
+    @classmethod
     def run(cls, ctx):
-        contours = ctx.stage / "contours.gpkg" if cls.dense else ctx.outputs[0]
-        ctx.run_command(["gdal_contour", "-i", ctx.settings["interval"], "-a", "elev",
+        contours = ctx.stage / "raw_contours.gpkg"
+        offset = [] if cls.dense else ["-off", ctx.settings["index_elevation"]]
+        interval = (ctx.settings["interval"] if cls.dense else
+                    contour_source_interval(ctx.settings["interval"], ctx.settings["map_interval"]))
+        ctx.run_command(["gdal_contour", "-i", interval, *offset, "-a", "elev",
                          ctx.dependencies[cls.dem_target][0], contours])
         if cls.dense:
             ctx.run_command(["gdal_rasterize", "-of", "GTiff", "-ot", "Byte", "-tr", "0.5", "0.5",
@@ -226,6 +277,9 @@ class Contours(Operation):
                              "-burn", "0", "-burn", "0", "-burn", "0", "-burn", "255",
                              "-co", "PHOTOMETRIC=RGB", "-co", "ALPHA=YES", "-co", "COMPRESS=DEFLATE",
                              contours, ctx.outputs[0]])
+        else:
+            import contours as contour_processing
+            contour_processing.process(contours, ctx.outputs[0], ctx.outputs[1], ctx.settings)
         return ctx.outputs
 
 
